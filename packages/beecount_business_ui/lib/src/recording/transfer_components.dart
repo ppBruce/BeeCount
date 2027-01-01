@@ -10,12 +10,15 @@ class BeeTransferAccountPair extends StatelessWidget {
       required this.toName,
       this.onFrom,
       this.onTo,
+      this.onSwap,
+      this.swapLabel,
       this.fromDetail,
       this.toDetail,
       this.fromIcon,
       this.toIcon});
   final String fromLabel, toLabel, fromName, toName;
-  final VoidCallback? onFrom, onTo;
+  final VoidCallback? onFrom, onTo, onSwap;
+  final String? swapLabel;
   final String? fromDetail, toDetail;
   final Widget? fromIcon, toIcon;
   @override
@@ -33,7 +36,16 @@ class BeeTransferAccountPair extends StatelessWidget {
           const BeeLineIcon('ArrowDown', size: 16),
           const SizedBox(width: 18),
           Expanded(
-              child: Divider(color: Theme.of(context).dividerColor, height: 1))
+              child: Divider(color: Theme.of(context).dividerColor, height: 1)),
+          if (onSwap != null) ...[
+            const SizedBox(width: 8),
+            BeeIconButton(
+                key: const ValueKey('transfer-swap-accounts'),
+                label: swapLabel ?? '',
+                icon: const BeeLineIcon('ArrowDownUp', size: 18),
+                onPressed: onSwap),
+          ] else
+            const SizedBox(width: 14),
         ]),
         BeeMenuRow(
             title: toName,

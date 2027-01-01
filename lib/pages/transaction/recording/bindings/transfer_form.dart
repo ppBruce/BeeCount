@@ -280,7 +280,18 @@ class TransferFormState extends ConsumerState<TransferForm> {
                           ? null
                           : AccountTypeIcon(type: to.type, size: 24),
                       onFrom: () => select(true),
-                      onTo: () => select(false)),
+                      onTo: () => select(false),
+                      onSwap: _saving
+                          ? null
+                          : () {
+                              FocusManager.instance.primaryFocus?.unfocus();
+                              setState(() {
+                                final nextFrom = _toAccountId;
+                                _toAccountId = _fromAccountId;
+                                _fromAccountId = nextFrom;
+                              });
+                            },
+                      swapLabel: l.transferSwapAccounts),
                   if (!hasEligiblePair)
                     Padding(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
