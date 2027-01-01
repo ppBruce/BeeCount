@@ -22,14 +22,18 @@ class _Repository extends LocalRepository {
       getNetWorthTrendSeries(
           {required DateTime startDate,
           required DateTime endDate,
-          required Map<String, double> ratesToBase}) {
+          required Map<String, double> ratesToBase,
+          int? ledgerId}) {
     requests.add((startDate: startDate, endDate: endDate));
     if (fail) {
       fail = false;
       throw StateError('合成读取失败');
     }
     return super.getNetWorthTrendSeries(
-        startDate: startDate, endDate: endDate, ratesToBase: ratesToBase);
+        startDate: startDate,
+        endDate: endDate,
+        ratesToBase: ratesToBase,
+        ledgerId: ledgerId);
   }
 }
 

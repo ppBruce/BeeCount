@@ -139,13 +139,16 @@ mixin _AccountsOverviewBindings on ConsumerState<AccountsPage> {
       },
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (err, stack) => BeeStatus(
-          label: l10n.commonError,
-          tone: BeeTone.error,
-          detail: err.toString(),
-          action: BeeButton(
-              label: l10n.helpCenterRetry,
-              onPressed: () => ref.invalidate(
-                  accountsStreamProvider(ref.read(currentLedgerIdProvider)))),
+        label: l10n.commonError,
+        tone: BeeTone.error,
+        detail: err.toString(),
+        action: BeeButton(
+          label: l10n.helpCenterRetry,
+          onPressed: () => ref.invalidate(
+            accountsStreamProvider(ref.read(currentLedgerIdProvider)),
+          ),
+        ),
+      ),
     );
   }
 

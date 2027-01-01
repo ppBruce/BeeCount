@@ -150,6 +150,7 @@ jobs:
             test/widgets/v4_recurring_bills_test.dart
             test/widgets/v4_recurring_editor_test.dart
             test/widgets/v4_recording_flow_test.dart
+            test/widgets/v4_net_worth_trend_page_test.dart
           )
           for f in "${TEST_FILES[@]}"; do
             if [ ! -f "$f" ]; then

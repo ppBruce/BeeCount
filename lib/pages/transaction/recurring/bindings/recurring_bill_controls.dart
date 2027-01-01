@@ -1,6 +1,6 @@
 import 'package:beecount_business_ui/beecount_business_ui.dart';
 import 'package:beecount_ui/beecount_ui.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -121,7 +121,7 @@ class _RecurringBillsControlsState
     final next = List<RecurringTransaction>.of(current);
     next.insert(newIndex, next.removeAt(oldIndex));
     final ids = [for (final record in next) record.id];
-    final previous = _optimisticOrder;
+    final previous = _optimisticManualOrder;
     setState(() => _optimisticManualOrder = ids);
     try {
       await ref

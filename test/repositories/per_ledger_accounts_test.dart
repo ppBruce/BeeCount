@@ -101,17 +101,18 @@ void main() {
   });
 
   test('moveTransactionsLocally 重映射到目标账本同名同币种账户并保留 null', () async {
-    final l1 = await repo.createLedger(name: 'L1', currency: 'CNY');
-    final l2 = await repo.createLedger(name: 'L2', currency: 'CNY');
-    final cash1 = await repo.createAccount(
+    final localRepo = LocalRepository(db);
+    final l1 = await localRepo.createLedger(name: 'L1', currency: 'CNY');
+    final l2 = await localRepo.createLedger(name: 'L2', currency: 'CNY');
+    final cash1 = await localRepo.createAccount(
         ledgerId: l1, name: '现金', currency: 'CNY');
-    final bank1 = await repo.createAccount(
+    final bank1 = await localRepo.createAccount(
         ledgerId: l1, name: '银行卡', type: 'bank_card', currency: 'CNY');
-    final cash2 = await repo.createAccount(
+    final cash2 = await localRepo.createAccount(
         ledgerId: l2, name: '现金', currency: 'CNY');
 
     final now = DateTime(2026, 1, 10);
-    final expenseId = await repo.addTransaction(
+    final expenseId = await localRepo.addTransaction(
       ledgerId: l1,
       type: 'expense',
       amount: 20,
@@ -120,7 +121,7 @@ void main() {
       accountId: cash1,
       happenedAt: now,
     );
-    final transferId = await repo.addTransaction(
+    final transferId = await localRepo.addTransaction(
       ledgerId: l1,
       type: 'transfer',
       amount: 50,
@@ -130,7 +131,7 @@ void main() {
       toAccountId: bank1,
       happenedAt: now,
     );
-    final noAccountId = await repo.addTransaction(
+    final noAccountId = await localRepo.addTransaction(
       ledgerId: l1,
       type: 'expense',
       amount: 5,
@@ -139,34 +140,34 @@ void main() {
       happenedAt: now,
     );
 
-    final moved = await repo.moveTransactionsLocally(
+    final moved = await localRepo.moveTransactionsLocally(
       sourceLedgerId: l1,
       targetLedgerId: l2,
       transactionIds: {expenseId, transferId, noAccountId},
     );
     expect(moved, 3);
 
-    final tExpense = (await repo.getTransactionById(expenseId))!;
+    final tExpense = (await localRepo.getTransactionById(expenseId))!;
     expect(tExpense.ledgerId, l2);
     expect(tExpense.accountId, cash2);
 
-    final tTransfer = (await repo.getTransactionById(transferId))!;
+    final tTransfer = (await localRepo.getTransactionById(transferId))!;
     expect(tTransfer.ledgerId, l2);
     expect(tTransfer.accountId, cash2);
     expect(tTransfer.toAccountId, isNotNull);
     expect(tTransfer.toAccountId, isNot(bank1));
-    final newTo = (await repo.getAccount(tTransfer.toAccountId!))!;
+    final newTo = (await localRepo.getAccount(tTransfer.toAccountId!))!;
     expect(newTo.ledgerId, l2);
     expect(newTo.name, '银行卡');
     expect(newTo.currency, 'CNY');
 
-    final tNone = (await repo.getTransactionById(noAccountId))!;
+    final tNone = (await localRepo.getTransactionById(noAccountId))!;
     expect(tNone.ledgerId, l2);
     expect(tNone.accountId, isNull);
 
     // 源账本账户本身不被删除或改动
-    expect((await repo.getAccount(cash1))!.ledgerId, l1);
-    expect((await repo.getAccount(bank1))!.ledgerId, l1);
+    expect((await localRepo.getAccount(cash1))!.ledgerId, l1);
+    expect((await localRepo.getAccount(bank1))!.ledgerId, l1);
   });
 
   test('deleteLedger 只删除本账本账户并登记 user-global account 删除 outbox', () async {
