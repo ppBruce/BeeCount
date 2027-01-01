@@ -59,17 +59,17 @@ void main() {
   });
   Future<void> fixture() async {
     await db.customStatement(
-        "INSERT INTO accounts(id,ledger_id,name,type,currency,initial_balance) VALUES(1,1,'现金','cash','CNY',1000),(2,1,'美元卡','bank_card','USD',100),(3,1,'信用卡','credit_card','CNY',-300),(4,1,'欧元','cash','EUR',50)");
+        "INSERT INTO accounts(id,ledger_id,name,type,currency,initial_balance) VALUES(1,2,'现金','cash','CNY',1000),(2,2,'美元卡','bank_card','USD',100),(3,2,'信用卡','credit_card','CNY',-300),(4,2,'欧元','cash','EUR',50)");
     await repo.setOverride(base: 'CNY', quote: 'USD', rate: '7');
     final now = DateTime.now();
     await repo.addTransaction(
-        ledgerId: 1,
+        ledgerId: 2,
         type: 'expense',
         amount: 100,
         accountId: 1,
         happenedAt: DateTime(now.year, now.month - 1, 2));
     await repo.addTransaction(
-        ledgerId: 1,
+        ledgerId: 2,
         type: 'income',
         amount: 10,
         accountId: 2,
@@ -186,9 +186,9 @@ void main() {
     expect(container.read(hideAmountsProvider), isFalse);
   });
   testWidgets('真实期初零不显示误导变化比例，负债仍保留自然负号', (t) async {
-    final id = await repo.createAccount(ledgerId: 1, name: '零余额');
+    final id = await repo.createAccount(ledgerId: 2, name: '零余额');
     await repo.addTransaction(
-        ledgerId: 1,
+        ledgerId: 2,
         type: 'income',
         amount: 10,
         accountId: id,
