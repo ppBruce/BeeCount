@@ -75,7 +75,7 @@ void main() {
         accountId: 2,
         currencyCode: 'USD',
         nativeAmount: 10,
-        happenedAt: DateTime(now.year, now.month, 2));
+        happenedAt: DateTime(now.year, now.month, now.day));
   }
 
   Future<void> open(WidgetTester t, {bool compact = false}) async {
