@@ -10,13 +10,17 @@ class BeeHomeIdentity extends StatelessWidget {
       required this.onLedgerTap,
       required this.actions,
       this.showBrand = true,
-      this.pageTitle});
+      this.pageTitle,
+      this.leading,
+      this.showLedgerChevron = true});
   final String name, ledger;
   final String? pageTitle;
   final Widget logo;
   final VoidCallback onLedgerTap;
   final List<Widget> actions;
   final bool showBrand;
+  final Widget? leading;
+  final bool showLedgerChevron;
   Widget _ledger(BuildContext context) => InkWell(
       onTap: onLedgerTap,
       child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -27,12 +31,15 @@ class BeeHomeIdentity extends StatelessWidget {
                 style: TextStyle(
                     fontSize: showBrand ? 11 : 13,
                     color: Theme.of(context).hintColor))),
-        const SizedBox(width: 5),
-        BeeLineIcon('ChevronDown',
-            size: 15, color: Theme.of(context).hintColor),
+        if (showLedgerChevron) ...[
+          const SizedBox(width: 5),
+          BeeLineIcon('ChevronDown',
+              size: 15, color: Theme.of(context).hintColor),
+        ],
       ]));
   @override
   Widget build(BuildContext context) => Row(children: [
+        if (leading != null) ...[leading!, const SizedBox(width: 8)],
         if (showBrand) ...[
           SizedBox(width: 26, height: 32, child: logo),
           const SizedBox(width: 8)

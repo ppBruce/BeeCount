@@ -116,8 +116,15 @@ jobs:
       - name: Set fork build version
         run: |
           set -euo pipefail
+          FORK_VERSION="$(tr -d '[:space:]' < fork_version.txt)"
+          if [ -z "$FORK_VERSION" ]; then
+            echo "fork_version.txt is empty" >&2
+            exit 1
+          fi
           BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 100))
-          sed -i.backup "s/^version: .*/version: 0.1.0+${BUILD_NUMBER}/" pubspec.yaml
+          echo "FORK_VERSION=$FORK_VERSION" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          sed -i.backup "s/^version: .*/version: ${FORK_VERSION}+${BUILD_NUMBER}/" pubspec.yaml
           grep "^version:" pubspec.yaml
 
       - name: Run targeted tests
@@ -151,6 +158,9 @@ jobs:
             test/widgets/v4_recurring_editor_test.dart
             test/widgets/v4_recording_flow_test.dart
             test/widgets/v4_net_worth_trend_page_test.dart
+            test/widgets/transfer_switch_draft_test.dart
+            test/widgets/ledger_drawer_test.dart
+            test/widgets/v4_home_binding_test.dart
           )
           for f in "${TEST_FILES[@]}"; do
             if [ ! -f "$f" ]; then
@@ -160,52 +170,22 @@ jobs:
           done
           flutter test --no-pub --concurrency=2 "${TEST_FILES[@]}" 2>&1 | tee test-targeted.log
 
-      - name: Upload test failure log as artifact
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: fork-test-logs-${{ github.run_id }}
-          if-no-files-found: warn
-          path: |
-            test-targeted.log
-            analyze.log
-
-      - name: Publish test failure log to ci-test-logs branch
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          TMP_DIR="$(mktemp -d)"
-          if [ -f test-targeted.log ]; then
-            cp test-targeted.log "$TMP_DIR/test-targeted.log"
-          else
-            echo "Test step failed before running flutter test." > "$TMP_DIR/test-targeted.log"
-          fi
-          cp analyze.log "$TMP_DIR/analyze.log" 2>/dev/null || true
-          echo "${{ github.sha }}" > "$TMP_DIR/commit.txt"
-          cd "$TMP_DIR"
-          git init -q
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git checkout -q -b ci-test-logs
-          git add test-targeted.log commit.txt analyze.log 2>/dev/null || git add test-targeted.log commit.txt
-          git commit -q -m "ci: test logs for ${{ github.sha }}"
-          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-test-logs
-
       - name: Build APK (release, arm64-v8a)
         run: |
           set -euo pipefail
+          set -o pipefail
           EXTRA_DEFINES=()
           if [ "$BUILD_LOCAL_AI" = "true" ]; then
             export BEECOUNT_LOCAL_AI=1
             EXTRA_DEFINES+=(--dart-define=BEECOUNT_LOCAL_AI=true)
           fi
           BEECOUNT_APK_ABI=arm64-v8a flutter build apk --release --flavor "$FLAVOR" \
+            --build-name="$FORK_VERSION" \
+            --build-number="$BUILD_NUMBER" \
             --dart-define=GIT_COMMIT="$GITHUB_SHA" \
             --dart-define=BUILD_TIME="$GITHUB_RUN_ID" \
             --dart-define=APP_CHANNEL=apk \
-            "${EXTRA_DEFINES[@]}"
+            "${EXTRA_DEFINES[@]}" 2>&1 | tee build-apk.log
 
       - name: Collect APK files
         run: |
@@ -221,7 +201,7 @@ jobs:
             exit 1
           fi
           cp "${APKS[0]}" "dist/beecount-${FLAVOR}-custom.apk"
-          cp "${APKS[0]}" "dist/beecount-${FLAVOR}-${GITHUB_SHA::7}.apk"
+          cp "${APKS[0]}" "dist/beecount-${FLAVOR}-${FORK_VERSION}.apk"
           ls -lh dist/
 
       - name: Upload APK as workflow artifact
@@ -236,11 +216,48 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          NOTES="Fork 自定义构建（每个账本独立资产账户 / 转账账户互换 / 周期账单手动排序）。\n\nCommit: ${{ github.sha }}\nFlavor: ${{ env.FLAVOR }}\nAbi: arm64-v8a"
+          set -o pipefail
+          UPSTREAM_BASE="${FORK_VERSION%%-*}"
+          NOTES="$(printf '基于上游 %s 的 fork 定制版，安装后版本号为 %s（后续修改递增 -2、-3）。\n\n本次包含：每账本独立资产账户、转账账户一键互换、周期账单手动排序、左上角三横线与左缘右滑账本抽屉、收支与转账切换不弹窗并保留金额/备注/时间。\n\nCommit: %s\nFlavor: %s\nAbi: arm64-v8a' "$UPSTREAM_BASE" "$FORK_VERSION" "${{ github.sha }}" "${FLAVOR}")"
           gh release create fork-latest \
-            --title "BeeCount Fork Custom Build" \
+            --title "BeeCount ${FORK_VERSION} 定制版" \
             --notes "$NOTES" \
             --target "${{ github.sha }}" 2>/dev/null \
-            || gh release edit fork-latest --title "BeeCount Fork Custom Build" --notes "$NOTES"
+            || gh release edit fork-latest --title "BeeCount ${FORK_VERSION} 定制版" --notes "$NOTES"
           gh release upload fork-latest dist/*.apk --clobber
           gh release view fork-latest --json assets,tagName
+
+      - name: Upload failure logs as artifact
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fork-failure-logs-${{ github.run_id }}
+          if-no-files-found: warn
+          path: |
+            test-targeted.log
+            build-apk.log
+            analyze.log
+
+      - name: Publish failure logs to ci-test-logs branch
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TMP_DIR="$(mktemp -d)"
+          if [ -f test-targeted.log ]; then
+            cp test-targeted.log "$TMP_DIR/test-targeted.log"
+          else
+            echo "Failure happened before flutter test completed." > "$TMP_DIR/test-targeted.log"
+          fi
+          cp analyze.log "$TMP_DIR/analyze.log" 2>/dev/null || true
+          cp build-apk.log "$TMP_DIR/build-apk.log" 2>/dev/null || true
+          echo "${{ github.sha }}" > "$TMP_DIR/commit.txt"
+          cd "$TMP_DIR"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b ci-test-logs
+          git add .
+          git commit -q -m "ci: failure logs for ${{ github.sha }}"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-test-logs

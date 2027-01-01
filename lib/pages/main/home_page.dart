@@ -28,7 +28,7 @@ import '../report/annual_report_page.dart';
 import '../calendar/calendar_page.dart';
 import '../cloud/beecount_cloud_sync_page.dart';
 import '../settings/poll_webview_page.dart';
-import '../shared/selectors/ledger_picker_sheet.dart';
+import '../shared/selectors/ledger_picker_drawer.dart';
 import 'ledgers_page_new.dart';
 import '../../providers/shared_ledger_providers.dart';
 import '../../providers/home_startup_preview_provider.dart';
@@ -296,18 +296,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             onAI: _openAIChat,
             onSearch: _openJournalSearch,
             onTool: _openHomeTool,
-            onLedger: () {
-              final ledger = ref.read(currentLedgerProvider).valueOrNull;
-              if (ledger == null) {
-                Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) =>
-                            const LedgersPageNew(autoOpenCreateDialog: true)));
-              } else {
-                showLedgerPicker(context);
-              }
-            }),
+            onLedger: () => openMainLedgerDrawer(context)),
         reminders: HomeReminders(
             onMonthly: (month) => SharePosterService.showPosterCarouselPreview(
                 context,

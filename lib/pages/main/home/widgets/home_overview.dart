@@ -75,6 +75,17 @@ class HomeOverview extends ConsumerWidget {
                       : translateLedgerName(context, ledger.name),
                   logo: BeeIcon(
                       size: 28, color: Theme.of(context).colorScheme.primary),
+                  leading: IconButton(
+                      key: const ValueKey('home-ledger-drawer-button'),
+                      tooltip: l10n.homeSwitchLedger,
+                      onPressed: onLedgerTap,
+                      padding: EdgeInsets.zero,
+                      constraints:
+                          const BoxConstraints(minWidth: 40, minHeight: 44),
+                      icon: Icon(Icons.menu_rounded,
+                          size: 26,
+                          color: Theme.of(context).colorScheme.onSurface)),
+                  showLedgerChevron: false,
                   onLedgerTap: onLedgerTap,
                   actions: actions,
                   showBrand: ref.watch(homeBrandVisibleProvider)))),

@@ -70,6 +70,13 @@ class TransferFormState extends ConsumerState<TransferForm> {
   bool get hasContentToDiscard =>
       _accountsChanged ||
       (_editorKey.currentState?.hasContentToDiscard ?? false);
+  double? get draftAmountValue =>
+      _editorKey.currentState?.draftAmountValue ?? widget.initialAmount;
+  String? get draftNote =>
+      _editorKey.currentState?.draftNote ?? widget.initialNote;
+  DateTime get draftDate => _editorKey.currentState?.draftDate ?? _initialDate;
+  int? get fromAccountId => _fromAccountId;
+  int? get toAccountId => _toAccountId;
   bool get _originalPair =>
       !_reset &&
       widget.editingTransactionId != null &&

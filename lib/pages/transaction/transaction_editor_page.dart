@@ -118,7 +118,9 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
   Category? _cardCategory;
   GlobalKey<AmountEditorSheetState> _cardEditorKey =
       GlobalKey<AmountEditorSheetState>();
-  final _transferEditorKey = GlobalKey<TransferFormState>();
+  GlobalKey<TransferFormState> _transferEditorKey =
+      GlobalKey<TransferFormState>();
+  _RecordingSwitchDraft? _switchDraft;
   final _moreCategoriesFallback = ValueNotifier<VoidCallback?>(null);
   bool _cardReset = false;
   int? _retryTransactionId;
@@ -281,13 +283,22 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
                                           note: note,
                                           ledgerId: ledgerId,
                                         ),
-                                initialFromAccountId: widget.initialAccountId,
-                                initialToAccountId: widget.initialToAccountId,
+                                initialFromAccountId: _switchDraft != null
+                                    ? _switchDraft!.fromAccountId
+                                    : widget.initialAccountId,
+                                initialToAccountId: _switchDraft != null
+                                    ? _switchDraft!.toAccountId
+                                    : widget.initialToAccountId,
                                 editingTransactionId:
                                     widget.editingTransactionId,
-                                initialAmount: widget.initialAmount,
-                                initialNote: widget.initialNote,
-                                initialDate: widget.initialDate,
+                                initialAmount: _switchDraft != null
+                                    ? _switchDraft!.amount
+                                    : widget.initialAmount,
+                                initialNote: _switchDraft != null
+                                    ? _switchDraft!.note
+                                    : widget.initialNote,
+                                initialDate: _switchDraft?.date ??
+                                    widget.initialDate,
                                 initialTagIds: widget.initialTagIds,
                                 initialPendingAttachments:
                                     widget.initialAttachments,
@@ -330,10 +341,16 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
                                         : null,
                                 externalDraftChanged: _cardDirty,
                                 initialDate: _cardInitialDate,
-                                initialAmount:
-                                    _cardReset ? null : widget.initialAmount,
-                                initialNote:
-                                    _cardReset ? null : widget.initialNote,
+                                initialAmount: _cardReset
+                                    ? null
+                                    : (_switchDraft != null
+                                        ? _switchDraft!.amount
+                                        : widget.initialAmount),
+                                initialNote: _cardReset
+                                    ? null
+                                    : (_switchDraft != null
+                                        ? _switchDraft!.note
+                                        : widget.initialNote),
                                 initialAccountId: _cardInitialAccountId,
                                 initialTagIds:
                                     _cardReset ? null : widget.initialTagIds,
@@ -392,6 +409,7 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
       _cardReset = true;
       _cardInitialDate = DateTime.now();
       _retryTransactionId = null;
+      _switchDraft = null;
       _cardEditorKey = GlobalKey<AmountEditorSheetState>();
     });
   }
@@ -401,19 +419,56 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
     final previousIndex = _selectedType;
     final previousLedger = _cardLedgerId;
     final crossesTransfer = index == 2 || previousIndex == 2;
-    final hasInput = previousIndex == 2
-        ? (_transferEditorKey.currentState?.hasContentToDiscard ?? false)
-        : _cardCategory != null ||
-            (_cardEditorKey.currentState?.hasContentToDiscard ?? false);
-    if (crossesTransfer && hasInput) {
-      final l10n = AppLocalizations.of(context);
-      final discard = await showBeeConfirm(context,
-          title: l10n.v4RecordingDiscardTitle,
-          message: l10n.v4RecordingDiscardMessage,
-          confirmLabel: l10n.commonConfirm,
-          cancelLabel: l10n.commonCancel);
-      if (!discard || !mounted) return;
+
+    if (crossesTransfer) {
+      final previousDraft = _switchDraft;
+      _RecordingSwitchDraft nextDraft;
+      if (previousIndex == 2) {
+        final state = _transferEditorKey.currentState;
+        final fromId = state?.fromAccountId;
+        nextDraft = _RecordingSwitchDraft(
+          amount: state?.draftAmountValue ?? previousDraft?.amount,
+          note: state?.draftNote ?? previousDraft?.note,
+          date: state?.draftDate ?? previousDraft?.date,
+          accountId: state != null ? fromId : _cardInitialAccountId,
+          fromAccountId: fromId,
+          toAccountId: state?.toAccountId ?? previousDraft?.toAccountId,
+        );
+      } else {
+        final state = _cardEditorKey.currentState;
+        final cardAccount =
+            state != null ? state.draftAccountId : _cardInitialAccountId;
+        nextDraft = _RecordingSwitchDraft(
+          amount: state?.draftAmountValue ?? previousDraft?.amount,
+          note: state?.draftNote ?? previousDraft?.note,
+          date: state?.draftDate ?? previousDraft?.date,
+          accountId: cardAccount,
+          fromAccountId: cardAccount,
+          toAccountId: previousDraft?.toAccountId ?? widget.initialToAccountId,
+        );
+      }
+      if (!mounted || _selectedType != previousIndex) return;
+      _moreCategoriesFallback.value = null;
+      setState(() {
+        _switchDraft = nextDraft;
+        _selectedType = index;
+        _cardCategory = null;
+        _cardDirty = false;
+        _cardReset = false;
+        _retryTransactionId = null;
+        _cardInitialDate = nextDraft.date ?? _cardInitialDate;
+        if (nextDraft.accountId != null) {
+          _cardInitialAccountId = nextDraft.accountId;
+        }
+        if (index == 2) {
+          _transferEditorKey = GlobalKey<TransferFormState>();
+        } else {
+          _cardEditorKey = GlobalKey<AmountEditorSheetState>();
+        }
+      });
+      return;
     }
+
     var hadChanges = _cardCategory != null ||
         (_cardEditorKey.currentState?.hasDraftChanges ?? false);
     if (!hadChanges &&
@@ -449,7 +504,7 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
     setState(() {
       _selectedType = index;
       _cardCategory = null;
-      _cardDirty = crossesTransfer ? false : hadChanges;
+      _cardDirty = hadChanges;
     });
   }
 
@@ -508,6 +563,7 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
         _cardCategory = null;
         _cardDirty = false;
         _retryTransactionId = null;
+        _switchDraft = null;
         _cardInitialDate = DateTime.now();
       });
     }
@@ -525,4 +581,22 @@ class _TransactionEditorPageState extends ConsumerState<TransactionEditorPage> {
     HapticFeedback.lightImpact();
     SystemSound.play(SystemSoundType.click);
   }
+}
+
+class _RecordingSwitchDraft {
+  const _RecordingSwitchDraft({
+    this.amount,
+    this.note,
+    this.date,
+    this.accountId,
+    this.fromAccountId,
+    this.toAccountId,
+  });
+
+  final double? amount;
+  final String? note;
+  final DateTime? date;
+  final int? accountId;
+  final int? fromAccountId;
+  final int? toAccountId;
 }

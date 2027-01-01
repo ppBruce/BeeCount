@@ -514,7 +514,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  recordingTest('空白和零金额切换转账无提示，已有草稿可取消并保留', (tester) async {
+  recordingTest('切换转账始终无提示，已输入金额直接保留', (tester) async {
     await open(tester);
     await key(tester, '0');
     await tester.tap(find.text('转账'));
@@ -532,9 +532,15 @@ void main() {
     await key(tester, '8');
     await tester.tap(find.text('转账'));
     await tester.pumpAndSettle();
-    expect(find.text('放弃本次记账？'), findsOneWidget);
-    await tester.tap(find.text('取消'));
+    expect(find.text('放弃本次记账？'), findsNothing);
+    expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('recording-amount')))
+            .data,
+        '8.00');
+    await tester.tap(find.text('支出'));
     await tester.pumpAndSettle();
+    expect(find.text('放弃本次记账？'), findsNothing);
     expect(
         tester
             .widget<Text>(find.byKey(const ValueKey('recording-amount')))
@@ -543,7 +549,7 @@ void main() {
     expect(await db.select(db.transactions).get(), isEmpty);
   });
 
-  recordingTest('预填备注与金额尚未编辑，切换转账仍保护内容', (tester) async {
+  recordingTest('预填备注与金额切换转账不弹窗且直接带入', (tester) async {
     await open(tester,
         page: const TransactionEditorPage(
             initialKind: 'expense',
@@ -552,10 +558,22 @@ void main() {
             initialAmount: 12));
     await tester.tap(find.text('转账'));
     await tester.pumpAndSettle();
-    expect(find.text('放弃本次记账？'), findsOneWidget);
-    await tester.tap(find.text('取消'));
-    await tester.pumpAndSettle();
+    expect(find.text('放弃本次记账？'), findsNothing);
     expect(find.text('预填的备注'), findsOneWidget);
+    expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('recording-amount')))
+            .data,
+        '12.00');
+    await tester.tap(find.text('收入'));
+    await tester.pumpAndSettle();
+    expect(find.text('放弃本次记账？'), findsNothing);
+    expect(find.text('预填的备注'), findsOneWidget);
+    expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('recording-amount')))
+            .data,
+        '12.00');
     expect(await db.select(db.transactions).get(), isEmpty);
   });
 

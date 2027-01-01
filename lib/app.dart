@@ -20,6 +20,7 @@ import 'providers.dart';
 import 'l10n/app_localizations.dart';
 import 'pages/shared/navigation/ledger_tab_bar.dart';
 import 'pages/shared/navigation/quick_add_actions.dart';
+import 'pages/shared/selectors/ledger_picker_drawer.dart';
 import 'cloud/sync_service.dart';
 import 'cloud/transactions_sync_manager.dart';
 import 'cloud/sync/sync_engine.dart';
@@ -1061,6 +1062,10 @@ class _BeeAppState extends ConsumerState<BeeApp>
         }
       },
       child: Scaffold(
+        key: mainLedgerDrawerScaffoldKey,
+        drawer: const LedgerPickerDrawer(),
+        drawerEnableOpenDragGesture: true,
+        drawerEdgeDragWidth: 40,
         extendBody: true, // 让页面内容延伸到底部栏后面
         // IndexedStack 靠 Offstage 藏起非当前页,而 **Offstage 不会停
         // Ticker** —— 五个页面的 header 皮肤会同时满帧跑,在 ProMotion

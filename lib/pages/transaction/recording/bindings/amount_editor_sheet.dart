@@ -350,8 +350,12 @@ class AmountEditorSheetState extends ConsumerState<AmountEditorSheet> {
 
   bool get hasDraftChanges => _hasCardDraft;
 
-  // Switching into/out of transfer destroys the other editor. Prefilled copy
-  // and historical values need protection even before they have been edited.
+  double get draftAmountValue => _calc.effectiveTotal;
+  String get draftNote => _noteCtrl.text;
+  DateTime get draftDate => _date;
+  int? get draftAccountId => _selectedAccountId;
+
+  // 页面返回或类型切换时判断是否有已填写内容。
   bool get hasContentToDiscard =>
       _hasCardDraft ||
       _calc.effectiveTotal != 0 ||
