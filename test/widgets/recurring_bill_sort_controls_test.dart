@@ -69,6 +69,8 @@ void main() {
     expect(yOf(tester, 2), lessThan(yOf(tester, 1)));
     expect(yOf(tester, 1), lessThan(yOf(tester, 3)));
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('手动排序模式拖拽调整顺序并持久化，切回下次日期恢复默认排序', (tester) async {
@@ -111,6 +113,8 @@ void main() {
     expect(yOf(tester, 2), lessThan(yOf(tester, 1)));
     expect(yOf(tester, 1), lessThan(yOf(tester, 3)));
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
   });
 }
 

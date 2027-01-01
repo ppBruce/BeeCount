@@ -8,6 +8,7 @@ import '../../data/repositories/local/local_repository.dart';
 import '../../data/category_node.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/account_type_utils.dart';
+import '../../utils/default_account_prefs.dart';
 import '../../utils/shared_ledger_picker_filter.dart';
 import '../data/tag_seed_service.dart';
 import '../system/logger_service.dart';
@@ -471,6 +472,7 @@ class BillCreationService {
               ledgerSyncId: ledger.syncId,
               isShared: ledger.isShared,
               myRole: ledger.myRole,
+              ledgerId: ledger.id,
             );
       if (ctx != null &&
           ctx.isEditorInShared &&
@@ -484,7 +486,9 @@ class BillCreationService {
       return const [];
     }
     final allAccounts = await repo.getAllAccounts();
-    return allAccounts.where((a) => !a.hidden).toList();
+    return allAccounts
+        .where((a) => !a.hidden && (ledger == null || a.ledgerId == ledger.id))
+        .toList();
   }
 
   /// 收入/支出场景的账户匹配。
@@ -636,10 +640,12 @@ class BillCreationService {
     if (ledger != null && ledger.isShared && ledger.myRole != 'owner') {
       return null;
     }
-    final key = transactionType == 'income'
-        ? 'default_income_account_id'
-        : 'default_expense_account_id';
-    final defaultId = prefs.getInt(key);
+    final isIncome = transactionType == 'income';
+    final baseKey = defaultAccountBaseKey(isIncome);
+    final defaultId = ledger != null
+        ? (prefs.getInt(scopedDefaultAccountKey(isIncome, ledger.id)) ??
+            prefs.getInt(baseKey))
+        : prefs.getInt(baseKey);
     if (defaultId == null) return null;
 
     final account =

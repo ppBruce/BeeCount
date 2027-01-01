@@ -69,7 +69,11 @@ class _AccountsPageState extends ConsumerState<AccountsPage>
     // 乐观更新：用本地状态锁住当前排序，防止 stream 刷新导致闪烁
     setState(() {
       _reorderingGroups ??= _groupAccounts(
-        ref.read(allAccountsStreamProvider).asData?.value ?? [],
+        ref
+                .read(accountsStreamProvider(ref.read(currentLedgerIdProvider)))
+                .asData
+                ?.value ??
+            [],
       );
       final list = _reorderingGroups![type]!;
       final item = list.removeAt(oldIndex);

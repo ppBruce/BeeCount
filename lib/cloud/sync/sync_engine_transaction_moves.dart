@@ -212,6 +212,21 @@ extension SyncEngineTransactionMoves on SyncEngine {
       if (target?.syncId != payload['target']) {
         throw TransactionMoveFailure.awaitingConfirmation;
       }
+      final localRepo = repo is LocalRepository ? repo as LocalRepository : null;
+      final movingTxs = await (db.select(db.transactions)
+            ..where((row) => row.id.isIn(selection.values.toList())))
+          .get();
+      final accountMapping = localRepo == null
+          ? const <int, int>{}
+          : await localRepo.ensureAccountsForLedgerMove(
+              accountIds: [
+                for (final tx in movingTxs) ...[
+                  if (tx.accountId != null) tx.accountId!,
+                  if (tx.toAccountId != null) tx.toAccountId!,
+                ],
+              ],
+              targetLedgerId: targetId,
+            );
       for (final entry in selection.entries) {
         final id = entry.value;
         final oldSyncId = entry.key;
@@ -223,7 +238,19 @@ extension SyncEngineTransactionMoves on SyncEngine {
         if (tx != null) {
           await (db.update(db.transactions)..where((row) => row.id.equals(id)))
               .write(TransactionsCompanion(
-                  ledgerId: d.Value(targetId), syncId: d.Value(newSyncId)));
+            ledgerId: d.Value(targetId),
+            syncId: d.Value(newSyncId),
+            accountId: tx.accountId == null
+                ? const d.Value.absent()
+                : d.Value(localRepo == null
+                    ? tx.accountId
+                    : accountMapping[tx.accountId!]),
+            toAccountId: tx.toAccountId == null
+                ? const d.Value.absent()
+                : d.Value(localRepo == null
+                    ? tx.toAccountId
+                    : accountMapping[tx.toAccountId!]),
+          ));
           final files = await repo.getAttachmentsByTransaction(id);
           for (final file in files) {
             final newFileId = attachments[file.cloudFileId];

@@ -14,6 +14,7 @@ const _queryIndexes = {
   'idx_attachments_transaction',
   'idx_transactions_sync_id',
   'idx_accounts_sync_id',
+  'idx_accounts_ledger_id',
   'idx_categories_sync_id',
   'idx_tags_sync_id',
   'idx_ledgers_sync_id',
@@ -65,8 +66,8 @@ Future<Map<String, List<String>>> _values(BeeDatabase db) async {
 Future<void> _seed(BeeDatabase db) async {
   await db.customStatement(
       "INSERT INTO ledgers(id,name,currency) VALUES(7,'索引修复原账本','CNY')");
-  await db.customStatement("INSERT INTO accounts(id,ledger_id,name,currency) "
-      "VALUES(8,0,'原外币账户','USD')");
+  await db.customStatement("INSERT INTO accounts(id,ledger_id,name,currency,sync_id) "
+      "VALUES(8,7,'原外币账户','USD','acc-sync-8')");
   await db.customStatement("INSERT INTO categories(id,name,kind) "
       "VALUES(9,'原分类','expense')");
   await db.customStatement("INSERT INTO tags(id,name) VALUES(10,'原标签')");
@@ -116,6 +117,9 @@ Future<void> _expectIndexedPlans(BeeDatabase db) async {
   expect(
       await plan('SELECT COUNT(*) FROM transactions WHERE account_id=8'),
       contains('idx_transactions_account_id'));
+  expect(
+      await plan('SELECT * FROM accounts WHERE ledger_id=7'),
+      contains('idx_accounts_ledger_id'));
   expect(
       await plan('SELECT * FROM categories WHERE parent_id=9'),
       contains('idx_categories_parent_id'));
@@ -211,6 +215,7 @@ void main() {
     await db.customStatement('DROP INDEX idx_transactions_ledger_type');
     await db.customStatement('DROP INDEX idx_transactions_category_id');
     await db.customStatement('DROP INDEX idx_transactions_account_id');
+    await db.customStatement('DROP INDEX idx_accounts_ledger_id');
     await db.customStatement('DROP INDEX idx_transactions_to_account_id');
     await db.customStatement('DROP INDEX idx_transactions_recurring_id');
     await db.customStatement('DROP INDEX idx_transactions_category_sync_override');

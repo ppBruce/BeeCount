@@ -40,7 +40,7 @@ abstract class AccountRepository {
   /// 按币种分组获取账户统计
   Future<Map<String, List<Account>>> getAccountsGroupedByCurrency();
 
-  /// 创建账户。撞同名抛 [DuplicateNameException](name 全局唯一)。
+  /// 创建账户。同账本内撞同名抛 [DuplicateNameException](name 在账本内唯一)。
   /// 静默路径(import / app-link 等)请用 [upsertAccount](get-or-create 语义)。
   /// [syncId] 可选:seed 类路径显式塞确定性 id,UI 不传走 auto v4。
   Future<int> createAccount({
@@ -59,11 +59,11 @@ abstract class AccountRepository {
     bool excludeFromTotal = false,
   });
 
-  /// 按 name 取账户(name 全局唯一,账户跨账本可用);不存在则建一条。
+  /// 按 (ledgerId, name) 取账户(name 账本内唯一,账户归属单个账本);不存在则建一条。
   /// 给 import / app-link 等 get-or-create 语义的静默路径用 —— 不会抛
   /// [DuplicateNameException]。
   ///
-  /// [ledgerId] 是 legacy 字段(早期 schema 残留),账户实际跨账本可用,默认 0。
+  /// [ledgerId] 为账户归属账本；<= 0 时回落到本地首个账本（无账本时为 0）。
   Future<int> upsertAccount({
     required String name,
     int ledgerId = 0,
@@ -228,20 +228,21 @@ abstract class AccountRepository {
       getAccountCategoryStats(int accountId,
           {required String type, DateTime? startDate, DateTime? endExclusive});
 
-  /// 获取净资产分解（总资产、总负债、净资产）
+  /// 获取净资产分解（总资产、总负债、净资产）。[ledgerId] 非空时只统计该账本账户。
   Future<({double totalAssets, double totalLiabilities, double netWorth})>
-      getNetWorthBreakdown();
+      getNetWorthBreakdown({int? ledgerId});
 
-  /// 按币种分组的净资产分解
+  /// 按币种分组的净资产分解。[ledgerId] 非空时只统计该账本账户。
   Future<
           Map<String,
               ({double totalAssets, double totalLiabilities, double netWorth})>>
-      getNetWorthBreakdownByCurrency();
+      getNetWorthBreakdownByCurrency({int? ledgerId});
 
-  /// 获取净资产每日余额快照（用于净资产趋势图）
+  /// 获取净资产每日余额快照（用于净资产趋势图）。[ledgerId] 非空时只统计该账本账户。
   Future<List<({DateTime date, double balance})>> getNetWorthDailyBalances({
     required DateTime startDate,
     required DateTime endDate,
+    int? ledgerId,
   });
 
   /// 净值趋势序列:每日 (资产合计, 负债合计, 净资产),已折算到主币种。
@@ -252,15 +253,17 @@ abstract class AccountRepository {
     required DateTime startDate,
     required DateTime endDate,
     required Map<String, double> ratesToBase,
+    int? ledgerId,
   });
 
-  /// 获取资产构成（按账户类型分组的余额汇总）
+  /// 获取资产构成（按账户类型分组的余额汇总）。[ledgerId] 非空时只统计该账本账户。
   Future<List<({String type, double totalBalance})>>
-      getAssetCompositionByType();
+      getAssetCompositionByType({int? ledgerId});
 
   /// 按 (账户类型, 币种) 聚合的资产构成(多币种折算用)。currency 已大写归一。
+  /// [ledgerId] 非空时只统计该账本账户。
   Future<List<({String type, String currency, double totalBalance})>>
-      getAssetCompositionByTypeAndCurrency();
+      getAssetCompositionByTypeAndCurrency({int? ledgerId});
 
   /// 更新估值账户的当前估值
   Future<void> updateAccountValuation(int accountId, double newValue);

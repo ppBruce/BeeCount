@@ -52,7 +52,9 @@ mixin _AccountEditActions on ConsumerState<AccountEditPage> {
         TextEditingController(text: widget.account?.cardLastFour ?? '');
     _noteController = TextEditingController(text: widget.account?.note ?? '');
     _selectedType = widget.account?.type ?? 'cash';
-    _selectedCurrency = widget.account?.currency ?? 'CNY';
+    _selectedCurrency = widget.account?.currency ??
+        ref.read(currentLedgerProvider).valueOrNull?.currency ??
+        'CNY';
     _billingDay = widget.account?.billingDay;
     _paymentDueDay = widget.account?.paymentDueDay;
     _excludeFromTotal = widget.account?.excludeFromTotal ?? false;
@@ -187,7 +189,9 @@ mixin _AccountEditActions on ConsumerState<AccountEditPage> {
       final accounts = await ref.read(repositoryProvider).getAllAccounts();
       if (!mounted || _nameController.text.trim() != draftName) return;
       final duplicate = accounts.any((account) =>
-          account.id != widget.account?.id && account.name == draftName);
+          account.ledgerId == widget.ledgerId &&
+          account.id != widget.account?.id &&
+          account.name == draftName);
       setState(() {
         _isNameDuplicate = duplicate;
         _nameErrorText = duplicate
@@ -265,7 +269,9 @@ mixin _AccountEditActions on ConsumerState<AccountEditPage> {
       final accounts = await repo.getAllAccounts();
       if (!mounted) return;
       if (accounts.any((account) =>
-          account.name == name && account.id != widget.account?.id)) {
+          account.ledgerId == widget.ledgerId &&
+          account.name == name &&
+          account.id != widget.account?.id)) {
         setState(() {
           _isNameDuplicate = true;
           _nameErrorText = AppLocalizations.of(context).accountNameDuplicate;
@@ -562,20 +568,22 @@ mixin _AccountEditActions on ConsumerState<AccountEditPage> {
           cancelLabel: l.commonCancel);
       if (!confirmed || !mounted) return;
       await repo.setAccountHidden(account.id, true);
+      final ownerLedgerId =
+          account.ledgerId > 0 ? account.ledgerId : widget.ledgerId;
       final income = await ref.read(defaultIncomeAccountIdProvider.future);
       final expense = await ref.read(defaultExpenseAccountIdProvider.future);
       var cleared = false;
       if (income == account.id) {
         await ref
             .read(defaultAccountSetterProvider)
-            .setDefaultIncomeAccountId(null);
+            .setDefaultIncomeAccountId(null, ledgerId: ownerLedgerId);
         ref.invalidate(defaultIncomeAccountIdProvider);
         cleared = true;
       }
       if (expense == account.id) {
         await ref
             .read(defaultAccountSetterProvider)
-            .setDefaultExpenseAccountId(null);
+            .setDefaultExpenseAccountId(null, ledgerId: ownerLedgerId);
         ref.invalidate(defaultExpenseAccountIdProvider);
         cleared = true;
       }

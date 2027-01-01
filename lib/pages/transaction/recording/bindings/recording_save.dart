@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' as d;
 import 'package:flutter/foundation.dart' show ValueChanged;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../data/db.dart';
 import '../../../../data/repositories/local/local_repository.dart';
@@ -10,6 +11,7 @@ import '../../../../services/attachment_service.dart';
 import '../../../../services/billing/post_processor.dart';
 import '../../../../services/data/tx_author_service.dart';
 import '../../../../utils/shared_ledger_picker_filter.dart';
+import '../../../../utils/default_account_prefs.dart';
 import 'amount_editor_sheet.dart';
 import 'recording_category_section.dart';
 import 'transfer_inline_accounts.dart';
@@ -50,6 +52,13 @@ Future<void> persistRecordingDraft(
     if (!isEditorInShared && res.accountId! < 0) {
       throw StateError(
           'Shared accounts cannot be used outside a joined shared ledger');
+    }
+    if (!isEditorInShared && res.accountId! > 0) {
+      final acc = await repo.getAccount(res.accountId!);
+      if (acc == null ||
+          (acc.ledgerId != ledgerId && acc.ledgerId != 0)) {
+        throw StateError('Selected account belongs to another ledger');
+      }
     }
   }
   int transactionId;
@@ -274,10 +283,14 @@ Future<int?> defaultRecordingAccount(
     if (ledger == null) return null;
     if (ledger.isShared && ledger.myRole != 'owner') return null;
 
-    // 2. 根据类型获取默认账户ID
-    final defaultAccountId = kind == 'income'
-        ? await ref.read(defaultIncomeAccountIdProvider.future)
-        : await ref.read(defaultExpenseAccountIdProvider.future);
+    // 2. 读取当前传入账本的默认账户ID
+    final prefs = await SharedPreferences.getInstance();
+    final defaultAccountId = await readDefaultAccountIdForLedger(
+      prefs,
+      isIncome: kind == 'income',
+      ledgerId: ledgerId,
+      loadAccount: (id) => ref.read(repositoryProvider).getAccount(id),
+    );
 
     if (defaultAccountId == null) return null;
 
@@ -285,6 +298,7 @@ Future<int?> defaultRecordingAccount(
     final account =
         await ref.read(accountByIdProvider(defaultAccountId).future);
     if (account == null) return null;
+    if (account.ledgerId != ledgerId && account.ledgerId != 0) return null;
 
     // 账户隐藏 #240 E3:默认账户已被隐藏时按「无默认」处理(defensive 兜底,
     // 正常路径下隐藏时已清 pref,这里防同步竞态等边缘情况)

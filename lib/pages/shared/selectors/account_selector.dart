@@ -100,7 +100,10 @@ class _AccountSelectorState extends ConsumerState<AccountSelector> {
       return repo.db.findAccountBySyntheticId(id, ledgerSyncId: ledgerSyncId);
     }
     if (id < 0) return null;
-    return repo.getAccount(id);
+    final account = await repo.getAccount(id);
+    if (account == null) return null;
+    if (widget.ledgerId > 0 && account.ledgerId != widget.ledgerId) return null;
+    return account;
   }
 
   Future<void> _loadAccounts() async {

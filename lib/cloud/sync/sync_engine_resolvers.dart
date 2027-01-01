@@ -66,22 +66,21 @@ extension _SyncEngineResolvers on SyncEngine {
     return cat?.id;
   }
 
-  /// 根据账户名查找 accountId
-  ///
-  /// 账户是 user-scoped（跟 category/tag 一样）—— 同一用户的所有账本共享一份
-  /// 账户表。Accounts 表仍带着 ledgerId 字段只是历史遗留（schema 注释里写着
-  /// "保留用于v2迁移，后续会移除"），不应该参与解析。
-  ///
-  /// 之前按 (name + ledgerId) 查会有两个问题：
-  ///   1. 同一个账户在别的账本上（因为旧数据沿 ledger 分裂），本账本查不到 → null
-  ///      → web 改的 tx 账户在 mobile 上显示空。
-  ///   2. 多次同步后 accounts 表里可能出现重名（因为 ledgerId 不同被当成不同
-  ///      实体），按 name 全局查会 throw；这里用 take(1) 保守一点。
+  /// 根据账户名查找 accountId：优先在本账本内匹配 `(ledgerId, name)`，
+  /// 未命中再回退全局同名账户（兼容旧客户端未按账本推送账户的过渡期数据）。
   Future<int?> _resolveAccountId({
     String? accountName,
-    required int ledgerId, // 参数保留兼容上游调用
+    required int ledgerId,
   }) async {
     if (accountName == null || accountName.isEmpty) return null;
+    if (ledgerId > 0) {
+      final scoped = await (db.select(db.accounts)
+            ..where((a) =>
+                a.ledgerId.equals(ledgerId) & a.name.equals(accountName))
+            ..limit(1))
+          .get();
+      if (scoped.isNotEmpty) return scoped.first.id;
+    }
     final rows = await (db.select(db.accounts)
           ..where((a) => a.name.equals(accountName))
           ..limit(1))

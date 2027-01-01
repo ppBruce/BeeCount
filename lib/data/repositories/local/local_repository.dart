@@ -18,6 +18,7 @@ import '../../../models/note_history.dart';
 import '../../../models/home_transaction_preview.dart';
 import '../base_repository.dart';
 import '../account_repository.dart' show AccountBalanceUpdateResult;
+import '../exceptions.dart';
 import '../budget_repository.dart';
 import '../transaction_repository.dart'
     show BatchAttachmentData, TransactionDateRange, TransactionUpdateBySyncIdData;
@@ -200,7 +201,7 @@ class LocalRepository extends BaseRepository {
       await _ledgerRepo.deleteLedger(id);
       return;
     }
-    // 删除前预查级联会消失的 transactions 和 budgets,删完后逐条登记 delete
+    // 删除前预查级联会消失的 transactions、budgets 和账本独立账户,删完后逐条登记 delete
     // change。之前只记 ledger_snapshot:delete 一条,server 端如果不做级联
     // (或对端 mobile 各按自己的契约 apply),本地删干净的 tx 在云端可能继续
     // 残留。多记不会错,server 重复 delete 是幂等的。
@@ -226,6 +227,9 @@ class LocalRepository extends BaseRepository {
       final budgets = await (db.select(db.budgets)
             ..where((b) => b.ledgerId.equals(id)))
           .get();
+      final ledgerAccounts = await (db.select(db.accounts)
+            ..where((a) => a.ledgerId.equals(id)))
+          .get();
 
       await _ledgerRepo.deleteLedger(id);
       // 顺便把残留的 budgets 一起清,见上面注释。
@@ -250,6 +254,15 @@ class LocalRepository extends BaseRepository {
           entityId: b.id,
           entitySyncId: b.syncId!,
           ledgerId: id,
+          action: 'delete',
+        );
+      }
+      for (final a in ledgerAccounts) {
+        if (a.syncId == null || a.syncId!.isEmpty) continue;
+        await changeTracker!.recordUserGlobalChange(
+          entityType: 'account',
+          entityId: a.id,
+          entitySyncId: a.syncId!,
           action: 'delete',
         );
       }
@@ -1136,6 +1149,61 @@ class LocalRepository extends BaseRepository {
   Future<DateTime?> getEarliestTransactionDate() =>
       _transactionRepo.getEarliestTransactionDate();
 
+  /// 跨账本迁移流水时，将源账本账户映射为目标账本的同名同币种账户（不存在则本地新建）。
+  /// 全程纯本地写库，无网络请求，供本地迁移与云端迁移回执落库共用。
+  Future<Map<int, int>> ensureAccountsForLedgerMove({
+    required Iterable<int> accountIds,
+    required int targetLedgerId,
+  }) async {
+    final distinctIds = accountIds.toSet().toList();
+    if (distinctIds.isEmpty) return const {};
+    final sourceAccounts = await _accountRepo.getAccountsByIds(distinctIds);
+    final targetAccounts = (await _accountRepo.getAllAccounts())
+        .where((a) => a.ledgerId == targetLedgerId)
+        .toList();
+    final byNameAndCurrency = <String, int>{
+      for (final a in targetAccounts)
+        '${a.name} ${a.currency.toUpperCase()}': a.id,
+    };
+    final result = <int, int>{};
+    for (final sourceAccount in sourceAccounts) {
+      final key =
+          '${sourceAccount.name} ${sourceAccount.currency.toUpperCase()}';
+      final existingId = byNameAndCurrency[key];
+      if (existingId != null) {
+        result[sourceAccount.id] = existingId;
+        continue;
+      }
+      int newId;
+      try {
+        newId = await _accountRepo.createAccount(
+          ledgerId: targetLedgerId,
+          name: sourceAccount.name,
+          type: sourceAccount.type,
+          currency: sourceAccount.currency,
+          initialBalance: sourceAccount.initialBalance,
+          creditLimit: sourceAccount.creditLimit,
+          billingDay: sourceAccount.billingDay,
+          paymentDueDay: sourceAccount.paymentDueDay,
+          bankName: sourceAccount.bankName,
+          cardLastFour: sourceAccount.cardLastFour,
+          note: sourceAccount.note,
+          excludeFromTotal: sourceAccount.excludeFromTotal,
+        );
+      } on DuplicateNameException {
+        final hit = (await _accountRepo.getAllAccounts())
+            .where((a) =>
+                a.ledgerId == targetLedgerId && a.name == sourceAccount.name)
+            .toList();
+        if (hit.isEmpty) rethrow;
+        newId = hit.first.id;
+      }
+      byNameAndCurrency[key] = newId;
+      result[sourceAccount.id] = newId;
+    }
+    return result;
+  }
+
   Future<int> moveTransactionsLocally({
     required int sourceLedgerId,
     required int targetLedgerId,
@@ -1153,13 +1221,48 @@ class LocalRepository extends BaseRepository {
           throw StateError('Ineligible ledgers');
         }
         final ids = transactionIds.toList();
-        var moved = 0;
+        final selectedTxs = <Transaction>[];
         for (var start = 0; start < ids.length; start += 500) {
-          moved += await (db.update(db.transactions)
+          selectedTxs.addAll(await (db.select(db.transactions)
                 ..where((tx) =>
                     tx.ledgerId.equals(sourceLedgerId) &
                     tx.id.isIn(ids.skip(start).take(500))))
-              .write(TransactionsCompanion(ledgerId: d.Value(targetLedgerId)));
+              .get());
+        }
+        final mapping = await ensureAccountsForLedgerMove(
+          accountIds: [
+            for (final tx in selectedTxs) ...[
+              if (tx.accountId != null) tx.accountId!,
+              if (tx.toAccountId != null) tx.toAccountId!,
+            ],
+          ],
+          targetLedgerId: targetLedgerId,
+        );
+        final groups = <(int?, int?), List<int>>{};
+        for (final tx in selectedTxs) {
+          final key = (
+            tx.accountId == null ? null : mapping[tx.accountId!],
+            tx.toAccountId == null ? null : mapping[tx.toAccountId!],
+          );
+          groups.putIfAbsent(key, () => []).add(tx.id);
+        }
+        var moved = 0;
+        for (final entry in groups.entries) {
+          final (newAccountId, newToAccountId) = entry.key;
+          final groupIds = entry.value;
+          for (var start = 0; start < groupIds.length; start += 500) {
+            moved += await (db.update(db.transactions)
+                  ..where((tx) =>
+                      tx.ledgerId.equals(sourceLedgerId) &
+                      tx.id.isIn(groupIds.skip(start).take(500))))
+                .write(TransactionsCompanion(
+              ledgerId: d.Value(targetLedgerId),
+              accountId: d.Value(newAccountId),
+              toAccountId: d.Value(newToAccountId),
+              accountSyncIdOverride: const d.Value(null),
+              toAccountSyncIdOverride: const d.Value(null),
+            ));
+          }
         }
         if (moved != ids.length) throw StateError('Transaction selection changed');
         return moved;
@@ -1949,13 +2052,23 @@ class LocalRepository extends BaseRepository {
     String currency = 'CNY',
     double initialBalance = 0.0,
   }) async {
-    // 委托底层 upsert(同名复用)。新建分支会自动记 sync change(走 createAccount
+    // 委托底层 upsert(同账本同名复用)。新建分支会自动记 sync change(走 createAccount
     // 已有逻辑);复用分支已有 syncId、不需要再记 create。
+    var targetLedgerId = ledgerId;
+    if (targetLedgerId <= 0) {
+      final firstLedger = await (db.select(db.ledgers)
+            ..orderBy([(l) => d.OrderingTerm(expression: l.id)])
+            ..limit(1))
+          .getSingleOrNull();
+      targetLedgerId = firstLedger?.id ?? 0;
+    }
     final existing = await _accountRepo.getAllAccounts();
-    final hit = existing.where((a) => a.name == name).toList();
+    final hit = existing
+        .where((a) => a.ledgerId == targetLedgerId && a.name == name)
+        .toList();
     if (hit.isNotEmpty) return hit.first.id;
     return createAccount(
-      ledgerId: ledgerId,
+      ledgerId: targetLedgerId,
       name: name,
       type: type,
       currency: currency,
@@ -2037,8 +2150,14 @@ class LocalRepository extends BaseRepository {
   }) async {
     // 纯本地原子事务：严禁在锁内发起任何网络/汇率 HTTP 请求。
     return db.transaction(() async {
+      final account = await getAccount(accountId);
+      if (account == null) {
+        throw StateError(resolveAppLocalizations(null).accountMissing);
+      }
+      final effectiveLedgerId =
+          account.ledgerId > 0 ? account.ledgerId : ledgerId;
       if (createBalanceAdjustment) {
-        final ledger = await getLedgerById(ledgerId);
+        final ledger = await getLedgerById(effectiveLedgerId);
         if (ledger == null) {
           throw StateError(resolveAppLocalizations(null).ledgerMissing);
         }
@@ -2046,11 +2165,6 @@ class LocalRepository extends BaseRepository {
           throw StateError(
               resolveAppLocalizations(null).sharedLedgerBalanceRestricted);
         }
-      }
-
-      final account = await getAccount(accountId);
-      if (account == null) {
-        throw StateError(resolveAppLocalizations(null).accountMissing);
       }
       final oldBalance = await getAccountBalance(accountId);
       final difference = targetBalance - oldBalance;
@@ -2073,7 +2187,7 @@ class LocalRepository extends BaseRepository {
               _formatAdjustmentAmount(targetBalance),
             );
         final transactionId = await addTransaction(
-          ledgerId: ledgerId,
+          ledgerId: effectiveLedgerId,
           type: transactionType,
           accountId: accountId,
           amount: difference.abs(),
@@ -2428,22 +2542,24 @@ class LocalRepository extends BaseRepository {
 
   @override
   Future<({double totalAssets, double totalLiabilities, double netWorth})>
-      getNetWorthBreakdown() => _accountRepo.getNetWorthBreakdown();
+      getNetWorthBreakdown({int? ledgerId}) =>
+          _accountRepo.getNetWorthBreakdown(ledgerId: ledgerId);
 
   @override
   Future<
           Map<String,
               ({double totalAssets, double totalLiabilities, double netWorth})>>
-      getNetWorthBreakdownByCurrency() =>
-          _accountRepo.getNetWorthBreakdownByCurrency();
+      getNetWorthBreakdownByCurrency({int? ledgerId}) =>
+          _accountRepo.getNetWorthBreakdownByCurrency(ledgerId: ledgerId);
 
   @override
   Future<List<({DateTime date, double balance})>> getNetWorthDailyBalances({
     required DateTime startDate,
     required DateTime endDate,
+    int? ledgerId,
   }) =>
       _accountRepo.getNetWorthDailyBalances(
-          startDate: startDate, endDate: endDate);
+          startDate: startDate, endDate: endDate, ledgerId: ledgerId);
 
   @override
   Future<List<({DateTime date, double assets, double liabilities, double net})>>
@@ -2451,18 +2567,23 @@ class LocalRepository extends BaseRepository {
     required DateTime startDate,
     required DateTime endDate,
     required Map<String, double> ratesToBase,
+    int? ledgerId,
   }) =>
           _accountRepo.getNetWorthTrendSeries(
-              startDate: startDate, endDate: endDate, ratesToBase: ratesToBase);
+              startDate: startDate,
+              endDate: endDate,
+              ratesToBase: ratesToBase,
+              ledgerId: ledgerId);
 
   @override
-  Future<List<({String type, double totalBalance})>>
-      getAssetCompositionByType() => _accountRepo.getAssetCompositionByType();
+  Future<List<({String type, double totalBalance})>> getAssetCompositionByType(
+          {int? ledgerId}) =>
+      _accountRepo.getAssetCompositionByType(ledgerId: ledgerId);
 
   @override
   Future<List<({String type, String currency, double totalBalance})>>
-      getAssetCompositionByTypeAndCurrency() =>
-          _accountRepo.getAssetCompositionByTypeAndCurrency();
+      getAssetCompositionByTypeAndCurrency({int? ledgerId}) =>
+          _accountRepo.getAssetCompositionByTypeAndCurrency(ledgerId: ledgerId);
 
   @override
   Future<void> updateAccountValuation(int accountId, double newValue) =>

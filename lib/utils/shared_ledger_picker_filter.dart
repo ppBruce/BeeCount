@@ -36,12 +36,14 @@ class LedgerPickerContext {
     required this.ledgerSyncId,
     required this.isShared,
     required this.myRole,
+    this.ledgerId,
   });
 
   /// 当前 ledger 的 server external_id(syncId)。null 时不过滤(单人账本兜底)。
   final String? ledgerSyncId;
   final bool isShared;
   final String myRole;
+  final int? ledgerId;
 
   bool get isEditorInShared => isShared && myRole != 'owner';
 }
@@ -57,6 +59,7 @@ extension SharedLedgerPickerFilter on BeeDatabase {
       ledgerSyncId: l.syncId,
       isShared: l.isShared,
       myRole: l.myRole,
+      ledgerId: l.id,
     );
   }
 
@@ -119,7 +122,8 @@ extension SharedLedgerPickerFilter on BeeDatabase {
 
   /// 拿 picker 用的 accounts。规则同 categories。
   ///
-  /// - 单人账本 / Owner 视角(早退分支)排除 `hidden` 账户(#240);
+  /// - 单人账本 / Owner 视角(早退分支)只返回当前账本归属且未 `hidden` 的账户；
+  ///   `ctx` 为 null 或未带 `ledgerId` 时退化为只排除 `hidden`(#240);
   /// - 共享账本 Editor 视角排除 Owner 标记为 `hidden` 或 `excludeFromTotal`
   ///   的私人资产账户(历史交易回显走 `getSharedAccountBySyncId` /
   ///   `accountForTxProvider`,仍可正常渲染名称)。
@@ -130,7 +134,11 @@ extension SharedLedgerPickerFilter on BeeDatabase {
     LedgerPickerContext? ctx,
   ) async {
     if (ctx == null || !ctx.isEditorInShared || ctx.ledgerSyncId == null) {
-      return all.where((a) => !a.hidden).toList();
+      final ledgerId = ctx?.ledgerId;
+      return all
+          .where((a) =>
+              (ledgerId == null || a.ledgerId == ledgerId) && !a.hidden)
+          .toList();
     }
     final shared = await (select(sharedLedgerAccounts)
           ..where((t) => t.ledgerSyncId.equals(ctx.ledgerSyncId!)))

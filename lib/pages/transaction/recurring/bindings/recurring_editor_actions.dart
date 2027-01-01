@@ -359,8 +359,12 @@ mixin _RecurringEditorActions on ConsumerState<RecurringEditorControls> {
     final repo = ref.read(repositoryProvider);
     final currency = _effectiveCurrency().toUpperCase();
     final allAccounts = await repo.getAllAccounts();
+    final ledgerId = _selectedLedgerId;
     var accounts = allAccounts
-        .where((a) => a.currency.toUpperCase() == currency && !a.hidden)
+        .where((a) =>
+            a.currency.toUpperCase() == currency &&
+            !a.hidden &&
+            (a.id < 0 || ledgerId == null || a.ledgerId == ledgerId))
         .toList();
 
     if (!isFromAccount && _selectedAccountId != null) {

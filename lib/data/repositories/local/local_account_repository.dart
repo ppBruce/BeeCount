@@ -22,7 +22,12 @@ class LocalAccountRepository implements AccountRepository {
   @override
   Stream<List<Account>> watchAccountsForLedger(int ledgerId) {
     return (db.select(db.accounts)
-          ..where((a) => a.ledgerId.equals(ledgerId)))
+          ..where((a) => a.ledgerId.equals(ledgerId))
+          ..orderBy([
+            (a) => d.OrderingTerm(expression: a.type),
+            (a) => d.OrderingTerm(expression: a.sortOrder),
+            (a) => d.OrderingTerm(expression: a.id),
+          ]))
         .watch();
   }
 
@@ -60,9 +65,10 @@ class LocalAccountRepository implements AccountRepository {
           ..where((l) => l.id.equals(ledgerId)))
         .getSingle();
 
-    // 通过币种过滤账户
+    // 通过账本归属与币种过滤账户
     return await (db.select(db.accounts)
-          ..where((a) => a.currency.equals(ledger.currency)))
+          ..where((a) =>
+              a.ledgerId.equals(ledgerId) & a.currency.equals(ledger.currency)))
         .get();
   }
 
@@ -101,10 +107,11 @@ class LocalAccountRepository implements AccountRepository {
     String? syncId,
     bool excludeFromTotal = false,
   }) async {
-    // 撞同名抛 DuplicateNameException(name 全局唯一)。静默路径(import /
+    // 同账本撞同名抛 DuplicateNameException(name 账本内唯一)。静默路径(import /
     // app-link 等)请改用 [upsertAccount]。
-    final existingByName =
-        await (db.select(db.accounts)..where((a) => a.name.equals(name))).get();
+    final existingByName = await (db.select(db.accounts)
+          ..where((a) => a.ledgerId.equals(ledgerId) & a.name.equals(name)))
+        .get();
     if (existingByName.isNotEmpty) {
       throw DuplicateNameException(
         entityType: 'account',
@@ -113,10 +120,13 @@ class LocalAccountRepository implements AccountRepository {
       );
     }
     try {
-      // 计算同类型最大 sortOrder + 1
+      // 计算同账本同类型最大 sortOrder + 1
       final maxSortOrderResult = await db.customSelect(
-        'SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM accounts WHERE type = ?1',
-        variables: [d.Variable.withString(type)],
+        'SELECT COALESCE(MAX(sort_order), -1) AS max_order FROM accounts WHERE type = ?1 AND ledger_id = ?2',
+        variables: [
+          d.Variable.withString(type),
+          d.Variable.withInt(ledgerId),
+        ],
         readsFrom: {db.accounts},
       ).getSingle();
       final nextSortOrder = (maxSortOrderResult.data['max_order'] as int) + 1;
@@ -158,13 +168,23 @@ class LocalAccountRepository implements AccountRepository {
     String currency = 'CNY',
     double initialBalance = 0.0,
   }) async {
+    var targetLedgerId = ledgerId;
+    if (targetLedgerId <= 0) {
+      final firstLedger = await (db.select(db.ledgers)
+            ..orderBy([(l) => d.OrderingTerm(expression: l.id)])
+            ..limit(1))
+          .getSingleOrNull();
+      targetLedgerId = firstLedger?.id ?? 0;
+    }
     final existing = await (db.select(db.accounts)
-          ..where((a) => a.name.equals(name)))
+          ..where((a) =>
+              a.ledgerId.equals(targetLedgerId) & a.name.equals(name))
+          ..limit(1))
         .get();
     if (existing.isNotEmpty) return existing.first.id;
-    // 复用 createAccount(此时 name 不冲突,不会抛)
+    // 复用 createAccount(此时账本内 name 不冲突,不会抛)
     return createAccount(
-      ledgerId: ledgerId,
+      ledgerId: targetLedgerId,
       name: name,
       type: type,
       currency: currency,
@@ -992,12 +1012,14 @@ class LocalAccountRepository implements AccountRepository {
   }
 
   /// 净资产/资产构成/净值趋势的统计口径:排除「不计入总资产」账户(#651)。
-  Future<List<Account>> _accountsCountedInTotal() async =>
-      (await getAllAccounts()).where((a) => !a.excludeFromTotal).toList();
+  Future<List<Account>> _accountsCountedInTotal({int? ledgerId}) async =>
+      (await getAllAccounts())
+          .where((a) => !a.excludeFromTotal && (ledgerId == null || a.ledgerId == ledgerId))
+          .toList();
 
   @override
-  Future<({double totalAssets, double totalLiabilities, double netWorth})> getNetWorthBreakdown() async {
-    final accounts = await _accountsCountedInTotal();
+  Future<({double totalAssets, double totalLiabilities, double netWorth})> getNetWorthBreakdown({int? ledgerId}) async {
+    final accounts = await _accountsCountedInTotal(ledgerId: ledgerId);
     if (accounts.isEmpty) {
       return (totalAssets: 0.0, totalLiabilities: 0.0, netWorth: 0.0);
     }
@@ -1024,8 +1046,8 @@ class LocalAccountRepository implements AccountRepository {
   }
 
   @override
-  Future<Map<String, ({double totalAssets, double totalLiabilities, double netWorth})>> getNetWorthBreakdownByCurrency() async {
-    final accounts = await _accountsCountedInTotal();
+  Future<Map<String, ({double totalAssets, double totalLiabilities, double netWorth})>> getNetWorthBreakdownByCurrency({int? ledgerId}) async {
+    final accounts = await _accountsCountedInTotal(ledgerId: ledgerId);
     if (accounts.isEmpty) return {};
     final balances = await getAccountBalancesBatch(
       accountIds: accounts.map((a) => a.id),
@@ -1059,8 +1081,9 @@ class LocalAccountRepository implements AccountRepository {
   Future<List<({DateTime date, double balance})>> getNetWorthDailyBalances({
     required DateTime startDate,
     required DateTime endDate,
+    int? ledgerId,
   }) async {
-    final accounts = await _accountsCountedInTotal();
+    final accounts = await _accountsCountedInTotal(ledgerId: ledgerId);
     if (accounts.isEmpty) return [];
 
     final computed = await _computeAccountsDailyBalances(
@@ -1086,8 +1109,9 @@ class LocalAccountRepository implements AccountRepository {
     required DateTime startDate,
     required DateTime endDate,
     required Map<String, double> ratesToBase,
+    int? ledgerId,
   }) async {
-    final accounts = await _accountsCountedInTotal();
+    final accounts = await _accountsCountedInTotal(ledgerId: ledgerId);
     if (accounts.isEmpty) return [];
 
     // 折算到主币种:缺汇率的币种整条剔除(与净资产卡同口径,绝不按 1.0 裸加)。
@@ -1128,8 +1152,8 @@ class LocalAccountRepository implements AccountRepository {
   }
 
   @override
-  Future<List<({String type, double totalBalance})>> getAssetCompositionByType() async {
-    final accounts = await _accountsCountedInTotal();
+  Future<List<({String type, double totalBalance})>> getAssetCompositionByType({int? ledgerId}) async {
+    final accounts = await _accountsCountedInTotal(ledgerId: ledgerId);
     if (accounts.isEmpty) return [];
     final balances = await getAccountBalancesBatch(
       accountIds: accounts.map((a) => a.id),
@@ -1151,8 +1175,8 @@ class LocalAccountRepository implements AccountRepository {
 
   @override
   Future<List<({String type, String currency, double totalBalance})>>
-      getAssetCompositionByTypeAndCurrency() async {
-    final accounts = await _accountsCountedInTotal();
+      getAssetCompositionByTypeAndCurrency({int? ledgerId}) async {
+    final accounts = await _accountsCountedInTotal(ledgerId: ledgerId);
     if (accounts.isEmpty) return [];
     final accountBalances = await getAccountBalancesBatch(
       accountIds: accounts.map((a) => a.id),

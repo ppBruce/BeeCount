@@ -218,7 +218,8 @@ final convertedAssetCompositionProvider =
   ref.watch(statsRefreshProvider);
   ref.watch(rateRefreshTickProvider);
   final repo = ref.watch(repositoryProvider);
-  final rows = await repo.getAssetCompositionByTypeAndCurrency();
+  final rows = await repo.getAssetCompositionByTypeAndCurrency(
+      ledgerId: ref.watch(currentLedgerIdProvider));
 
   final byType = <String, double>{};
   for (final r in rows) {

@@ -284,7 +284,10 @@ class _BudgetReserveDetails extends AutoDisposeNotifier<BudgetReserveDetails?> {
       return previous?.details;
     }
     final rules = ref.watch(allRecurringTransactionsProvider).valueOrNull;
-    final accounts = ref.watch(allAccountsStreamProvider).valueOrNull;
+    final allAccounts = ref.watch(allAccountsStreamProvider).valueOrNull;
+    final accounts = allAccounts
+        ?.where((a) => a.ledgerId == ledger.id)
+        .toList(growable: false);
     if (rules == null || accounts == null) return null;
     final categories = ref.watch(categoriesProvider).valueOrNull;
     final details = localBudgetReserveDetails(ledger, rules, accounts, now,

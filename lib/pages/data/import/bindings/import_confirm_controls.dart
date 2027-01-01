@@ -358,7 +358,8 @@ class _ImportConfirmControlsState extends ConsumerState<ImportConfirmControls> {
         raw,
         ledgerCurrency: ledgerCurrency,
         existingCurrencies: {
-          for (final account in existing) account.name: account.currency
+          for (final account in existing)
+            if (account.ledgerId == ledgerId) account.name: account.currency
         },
       );
       if (!mounted) return;

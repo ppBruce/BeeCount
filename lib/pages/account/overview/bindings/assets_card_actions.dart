@@ -35,8 +35,10 @@ extension _AssetsCardActions on _AccountsOverviewBindings {
 
   Future<void> _showAssetMore() async {
     final l = AppLocalizations.of(context);
-    final accounts =
-        ref.read(allAccountsStreamProvider).valueOrNull ?? const <db.Account>[];
+    final accounts = ref
+            .read(accountsStreamProvider(ref.read(currentLedgerIdProvider)))
+            .valueOrNull ??
+        const <db.Account>[];
     void next(BuildContext sheet, VoidCallback callback) {
       Navigator.pop(sheet);
       callback();
@@ -270,8 +272,10 @@ extension _AssetsCardActions on _AccountsOverviewBindings {
   void _showAssetGroupSubtotal(bool liability) {
     final l = AppLocalizations.of(context),
         base = ref.read(baseCurrencyProvider).toUpperCase();
-    final accounts =
-        ref.read(allAccountsStreamProvider).valueOrNull ?? const <db.Account>[];
+    final accounts = ref
+            .read(accountsStreamProvider(ref.read(currentLedgerIdProvider)))
+            .valueOrNull ??
+        const <db.Account>[];
     final stats = ref.read(allAccountStatsProvider).valueOrNull;
     final amounts = <String, double>{};
     for (final a in accounts.where((a) => !a.hidden && !a.excludeFromTotal)) {

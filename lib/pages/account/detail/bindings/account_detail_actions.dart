@@ -37,8 +37,11 @@ mixin _AccountDetailActions on ConsumerState<AccountDetailPage> {
     final changed = await Navigator.push<Object?>(
         context,
         MaterialPageRoute(
-            builder: (_) =>
-                AccountEditPage(account: c.account, ledgerId: ledgerId)));
+            builder: (_) => AccountEditPage(
+                account: c.account,
+                ledgerId: c.account.id > 0 && c.account.ledgerId > 0
+                    ? c.account.ledgerId
+                    : ledgerId)));
     if (!mounted) return;
     if (changed == 'deleted') {
       Navigator.of(context).pop(true);
@@ -347,12 +350,15 @@ mixin _AccountDetailActions on ConsumerState<AccountDetailPage> {
     await repo.setAccountHidden(a.id, !a.hidden);
     if (!a.hidden) {
       final setter = ref.read(defaultAccountSetterProvider);
+      final ownerLedgerId = a.ledgerId > 0
+          ? a.ledgerId
+          : ref.read(currentLedgerIdProvider);
       if (await ref.read(defaultIncomeAccountIdProvider.future) == a.id) {
-        await setter.setDefaultIncomeAccountId(null);
+        await setter.setDefaultIncomeAccountId(null, ledgerId: ownerLedgerId);
         ref.invalidate(defaultIncomeAccountIdProvider);
       }
       if (await ref.read(defaultExpenseAccountIdProvider.future) == a.id) {
-        await setter.setDefaultExpenseAccountId(null);
+        await setter.setDefaultExpenseAccountId(null, ledgerId: ownerLedgerId);
         ref.invalidate(defaultExpenseAccountIdProvider);
       }
     }

@@ -20,7 +20,7 @@ mixin _AccountsOverviewBindings on ConsumerState<AccountsPage> {
     final l10n = AppLocalizations.of(context);
     final accountDisplay = AccountCardDisplayData.watch(ref);
     final ledgerId = ref.watch(currentLedgerIdProvider);
-    final accountsAsync = ref.watch(allAccountsStreamProvider);
+    final accountsAsync = ref.watch(accountsStreamProvider(ledgerId));
     final primaryColor = ref.watch(displaySkinPrimaryColorProvider);
     final allStatsAsync = ref.watch(allAccountStatsProvider);
     final allStatementsAsync = ref.watch(allCreditCardStatementsProvider);
@@ -144,7 +144,8 @@ mixin _AccountsOverviewBindings on ConsumerState<AccountsPage> {
           detail: err.toString(),
           action: BeeButton(
               label: l10n.helpCenterRetry,
-              onPressed: () => ref.invalidate(allAccountsStreamProvider))),
+              onPressed: () => ref.invalidate(
+                  accountsStreamProvider(ref.read(currentLedgerIdProvider)))),
     );
   }
 
@@ -508,9 +509,10 @@ mixin _AccountsOverviewBindings on ConsumerState<AccountsPage> {
         isConverted ? converted.totalLiabilities : original.totalLiabilities;
     final net = isConverted ? converted.netWorth : original.netWorth;
     final displayCode = isConverted ? base : code;
-    final allAccounts =
-        ref.watch(allAccountsStreamProvider).valueOrNull ??
-            const <db.Account>[];
+    final allAccounts = ref
+            .watch(accountsStreamProvider(ref.watch(currentLedgerIdProvider)))
+            .valueOrNull ??
+        const <db.Account>[];
     final anyHidden = allAccounts.any((a) => a.hidden);
     final includedHiddenCount =
         allAccounts.where((a) => a.hidden && !a.excludeFromTotal).length;
@@ -851,10 +853,13 @@ mixin _AccountsOverviewBindings on ConsumerState<AccountsPage> {
     final l = AppLocalizations.of(context);
     await showBeeSheet<void>(context, title: l.commonSettings,
         child: Consumer(builder: (sheet, localRef, _) {
-      final accounts = (localRef.watch(allAccountsStreamProvider).valueOrNull ??
-              const <db.Account>[])
-          .where((account) => !account.hidden)
-          .toList();
+      final accounts = (localRef
+                      .watch(accountsStreamProvider(
+                          localRef.watch(currentLedgerIdProvider)))
+                      .valueOrNull ??
+                  const <db.Account>[])
+              .where((account) => !account.hidden)
+              .toList();
       final enabled =
           localRef.watch(accountFeatureEnabledProvider).valueOrNull ?? false;
       final expense =
@@ -923,11 +928,13 @@ mixin _AccountsOverviewBindings on ConsumerState<AccountsPage> {
                       final setter = ref.read(defaultAccountSetterProvider);
                       if (income) {
                         await setter.setDefaultIncomeAccountId(
-                            id == null ? null : int.parse(id));
+                            id == null ? null : int.parse(id),
+                            ledgerId: ref.read(currentLedgerIdProvider));
                         ref.invalidate(defaultIncomeAccountIdProvider);
                       } else {
                         await setter.setDefaultExpenseAccountId(
-                            id == null ? null : int.parse(id));
+                            id == null ? null : int.parse(id),
+                            ledgerId: ref.read(currentLedgerIdProvider));
                         ref.invalidate(defaultExpenseAccountIdProvider);
                       }
                       if (dialog.mounted) Navigator.pop(dialog);

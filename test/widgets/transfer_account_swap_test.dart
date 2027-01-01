@@ -110,6 +110,8 @@ void main() {
     expect(pair().fromName, '互换现金');
     expect(pair().toName, '互换银行卡');
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('互换后保留金额与备注草稿并按互换后的方向保存', (tester) async {
@@ -144,6 +146,8 @@ void main() {
     expect(tx.toAccountId, cashId);
     expect(tx.amount, 10);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('手动分别选好转账账户后互换也能生效', (tester) async {
@@ -161,6 +165,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(pairNames(tester), ('互换银行卡', '互换现金'));
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
   });
 }
 

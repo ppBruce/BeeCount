@@ -6,6 +6,7 @@ import 'package:yaml/yaml.dart';
 import 'package:flutter_cloud_sync/flutter_cloud_sync.dart';
 import 'package:drift/drift.dart' as d;
 import '../../utils/app_localizations_resolver.dart';
+import '../../utils/default_account_prefs.dart';
 import '../../data/db.dart';
 import '../../data/repositories/base_repository.dart';
 import '../system/logger_service.dart';
@@ -2848,9 +2849,18 @@ class ConfigExportService {
       try {
         final items = config.accounts!.items;
 
-        // 获取现有账户名称集合
+        final allLedgers = await repository.getAllLedgers();
+        final accountTargetLedgerId = (ledgerId != null && ledgerId > 0)
+            ? ledgerId
+            : (allLedgers.isEmpty
+                ? 0
+                : allLedgers.map((l) => l.id).reduce((a, b) => a < b ? a : b));
+        // 获取目标账本内现有账户名称集合
         final existingAccounts = await repository.getAllAccounts();
-        final existingNames = existingAccounts.map((a) => a.name.toLowerCase()).toSet();
+        final existingNames = existingAccounts
+            .where((a) => accountTargetLedgerId <= 0 || a.ledgerId == accountTargetLedgerId)
+            .map((a) => a.name.toLowerCase())
+            .toSet();
 
         // 过滤掉已存在的账户（按名称去重）
         final newItems = items.where((item) =>
@@ -2860,7 +2870,7 @@ class ConfigExportService {
         if (newItems.isNotEmpty) {
           // 准备批量插入的数据
           final accountsToInsert = newItems.map((item) => AccountsCompanion.insert(
-            ledgerId: 0, // 保留字段，但不再使用（v2迁移后会移除）
+            ledgerId: accountTargetLedgerId,
             name: item.name,
             type: d.Value(item.type),
             currency: d.Value(item.currency),
@@ -2941,8 +2951,35 @@ class ConfigExportService {
         // 按 (name, kind) 映射,跨 kind 同名各自命中
         final catKeyToId = {for (var c in categories) '${c.name.toLowerCase()}|${c.kind}': c.id};
 
-        final accounts = await repository.getAllAccounts();
-        final accountNameToId = {for (var a in accounts) a.name: a.id};
+        final accounts = [...await repository.getAllAccounts()];
+
+        Future<int?> resolveAccountForLedger(String name, int targetLedgerId) async {
+          for (final a in accounts) {
+            if (a.ledgerId == targetLedgerId && a.name == name) return a.id;
+          }
+          Account? template;
+          for (final a in accounts) {
+            if (a.name == name) {
+              template = a;
+              break;
+            }
+          }
+          if (template == null) return null;
+          final createdId = await repository.createAccount(
+            ledgerId: targetLedgerId,
+            name: template.name,
+            type: template.type,
+            currency: template.currency,
+            initialBalance: template.initialBalance,
+            excludeFromTotal: template.excludeFromTotal,
+          );
+          if (template.hidden) {
+            await repository.setAccountHidden(createdId, true);
+          }
+          final created = await repository.getAccount(createdId);
+          if (created != null) accounts.add(created);
+          return createdId;
+        }
 
         final tagIdByName = <String, int>{
           if (items.any((item) => item.tagNames.isNotEmpty))
@@ -2972,10 +3009,10 @@ class ConfigExportService {
             }
           }
 
-          // 通过名称查找账户ID
+          // 通过名称查找当前目标账本内的账户ID
           int? accountId;
           if (item.accountName != null) {
-            accountId = accountNameToId[item.accountName];
+            accountId = await resolveAccountForLedger(item.accountName!, targetLedgerId);
             if (accountId == null) {
               logger.warning('ConfigImport', '找不到账户: ${item.accountName}，跳过周期账单');
               skippedCount++;
@@ -2986,7 +3023,7 @@ class ConfigExportService {
           // 通过名称查找转账目标账户ID
           int? toAccountId;
           if (item.toAccountName != null) {
-            toAccountId = accountNameToId[item.toAccountName];
+            toAccountId = await resolveAccountForLedger(item.toAccountName!, targetLedgerId);
             if (toAccountId == null) {
               logger.warning('ConfigImport', '找不到转账目标账户: ${item.toAccountName}，跳过周期账单');
               skippedCount++;
@@ -3084,12 +3121,30 @@ class ConfigExportService {
     if (repository != null && (pendingDefaultIncomeAccountName != null || pendingDefaultExpenseAccountName != null)) {
       try {
         final accounts = await repository.getAllAccounts();
-        final accountNameToId = {for (var a in accounts) a.name: a.id};
+
+        final defaultLedgerId = (ledgerId != null && ledgerId > 0) ? ledgerId : null;
+        Account? findDefaultAccount(String name) {
+          for (final a in accounts) {
+            if (a.name == name &&
+                (defaultLedgerId == null || a.ledgerId == defaultLedgerId)) {
+              return a;
+            }
+          }
+          for (final a in accounts) {
+            if (a.name == name) return a;
+          }
+          return null;
+        }
 
         if (pendingDefaultIncomeAccountName != null) {
-          final accountId = accountNameToId[pendingDefaultIncomeAccountName];
-          if (accountId != null) {
-            await prefs.setInt('default_income_account_id', accountId);
+          final account = findDefaultAccount(pendingDefaultIncomeAccountName);
+          if (account != null) {
+            await writeDefaultAccountIdForLedger(
+              prefs,
+              isIncome: true,
+              ledgerId: defaultLedgerId ?? account.ledgerId,
+              accountId: account.id,
+            );
             logger.info('ConfigImport', '默认收入账户已设置: $pendingDefaultIncomeAccountName');
           } else {
             logger.warning('ConfigImport', '找不到默认收入账户: $pendingDefaultIncomeAccountName');
@@ -3097,9 +3152,14 @@ class ConfigExportService {
         }
 
         if (pendingDefaultExpenseAccountName != null) {
-          final accountId = accountNameToId[pendingDefaultExpenseAccountName];
-          if (accountId != null) {
-            await prefs.setInt('default_expense_account_id', accountId);
+          final account = findDefaultAccount(pendingDefaultExpenseAccountName);
+          if (account != null) {
+            await writeDefaultAccountIdForLedger(
+              prefs,
+              isIncome: false,
+              ledgerId: defaultLedgerId ?? account.ledgerId,
+              accountId: account.id,
+            );
             logger.info('ConfigImport', '默认支出账户已设置: $pendingDefaultExpenseAccountName');
           } else {
             logger.warning('ConfigImport', '找不到默认支出账户: $pendingDefaultExpenseAccountName');

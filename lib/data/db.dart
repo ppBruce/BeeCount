@@ -11,6 +11,7 @@ import 'package:drift/native.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 part 'db.g.dart';
 
@@ -633,7 +634,7 @@ class BeeDatabase extends _$BeeDatabase {
   BeeDatabase.forTesting(QueryExecutor executor) : super(executor);
 
   @override
-  int get schemaVersion => 40;
+  int get schemaVersion => 41;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -1447,6 +1448,11 @@ class BeeDatabase extends _$BeeDatabase {
             await _reconcileLegacyValuationAccountsOnV40Upgrade();
             logger.info('DBMigration', 'v40 迁移完成');
           }
+          if (from < 41) {
+            logger.info('DBMigration', '开始迁移到 v41: 每个账本独立资产账户');
+            await _migrateAccountsToPerLedgerOnV41Upgrade();
+            logger.info('DBMigration', 'v41 迁移完成');
+          }
         },
         onCreate: (m) async {
           await m.createAll();
@@ -1474,6 +1480,7 @@ class BeeDatabase extends _$BeeDatabase {
       'CREATE INDEX IF NOT EXISTS idx_transactions_sync_id '
           'ON transactions(sync_id)',
       'CREATE INDEX IF NOT EXISTS idx_accounts_sync_id ON accounts(sync_id)',
+      'CREATE INDEX IF NOT EXISTS idx_accounts_ledger_id ON accounts(ledger_id)',
       'CREATE INDEX IF NOT EXISTS idx_categories_sync_id ON categories(sync_id)',
       'CREATE INDEX IF NOT EXISTS idx_tags_sync_id ON tags(sync_id)',
       'CREATE INDEX IF NOT EXISTS idx_ledgers_sync_id ON ledgers(sync_id)',
@@ -1529,6 +1536,142 @@ class BeeDatabase extends _$BeeDatabase {
         'CREATE VIRTUAL TABLE IF NOT EXISTS agent_memory_fts '
         'USING fts5(memory_id UNINDEXED, content)',
       );
+
+  /// v41: 每个账本拥有独立资产账户。旧库中跨账本共用的账户按引用流水所在账本拆分：
+  /// 主账本保留原账户行，其余引用账本克隆同名账户（新 syncId）并重映射该账本内的
+  /// 流水、周期账单与 AI 草稿引用。账户同步仍走 user-global outbox（ledgerId=0），
+  /// 归属账本通过账户 payload 内的 ledgerSyncId 同步。
+  Future<void> _migrateAccountsToPerLedgerOnV41Upgrade() async {
+    const uuid = Uuid();
+    final ledgerRows =
+        await customSelect('SELECT id FROM ledgers ORDER BY id ASC').get();
+    final ledgerIds = <int>{
+      for (final r in ledgerRows) (r.data['id'] as num).toInt(),
+    };
+    if (ledgerIds.isEmpty) return;
+    final fallbackLedgerId = ledgerIds.reduce((a, b) => a < b ? a : b);
+
+    final allAccounts =
+        await (select(accounts)..orderBy([(a) => OrderingTerm(expression: a.id)]))
+            .get();
+
+    for (final account in allAccounts) {
+      final refRows = await customSelect(
+        'SELECT ledger_id AS lid, COUNT(*) AS cnt FROM ('
+        'SELECT ledger_id FROM transactions WHERE account_id = ?1 OR to_account_id = ?1 '
+        'UNION ALL '
+        'SELECT ledger_id FROM recurring_transactions WHERE account_id = ?1 OR to_account_id = ?1 '
+        'UNION ALL '
+        'SELECT ledger_id FROM ai_recognition_drafts WHERE account_id = ?1 OR to_account_id = ?1'
+        ') WHERE ledger_id > 0 GROUP BY ledger_id',
+        variables: [Variable.withInt(account.id)],
+      ).get();
+      final refCounts = <int, int>{
+        for (final r in refRows)
+          if (ledgerIds.contains((r.data['lid'] as num).toInt()))
+            (r.data['lid'] as num).toInt(): (r.data['cnt'] as num).toInt(),
+      };
+
+      int primaryLedgerId;
+      if (refCounts.containsKey(account.ledgerId)) {
+        primaryLedgerId = account.ledgerId;
+      } else if (refCounts.isNotEmpty) {
+        final sortedRefs = refCounts.keys.toList()
+          ..sort((x, y) {
+            final byCount = refCounts[y]!.compareTo(refCounts[x]!);
+            return byCount != 0 ? byCount : x.compareTo(y);
+          });
+        primaryLedgerId = sortedRefs.first;
+      } else if (ledgerIds.contains(account.ledgerId)) {
+        primaryLedgerId = account.ledgerId;
+      } else {
+        primaryLedgerId = fallbackLedgerId;
+      }
+
+      final syncId = (account.syncId == null || account.syncId!.isEmpty)
+          ? uuid.v4()
+          : account.syncId!;
+      if (account.syncId != syncId || account.ledgerId != primaryLedgerId) {
+        await (update(accounts)..where((t) => t.id.equals(account.id))).write(
+          AccountsCompanion(
+            ledgerId: Value(primaryLedgerId),
+            syncId: Value(syncId),
+          ),
+        );
+      }
+      if (account.ledgerId != primaryLedgerId) {
+        await into(localChanges).insert(
+          LocalChangesCompanion.insert(
+            entityType: 'account',
+            entityId: account.id,
+            entitySyncId: syncId,
+            ledgerId: 0,
+            action: 'update',
+          ),
+        );
+      }
+
+      final cloneLedgerIds = refCounts.keys
+          .where((lid) => lid != primaryLedgerId)
+          .toList()
+        ..sort();
+      for (final targetLedgerId in cloneLedgerIds) {
+        final cloneSyncId = uuid.v4();
+        final cloneId = await into(accounts).insert(
+          account.toCompanion(true).copyWith(
+                id: const Value.absent(),
+                ledgerId: Value(targetLedgerId),
+                syncId: Value(cloneSyncId),
+                createdAt: Value(DateTime.now()),
+              ),
+        );
+        for (final table in const [
+          'transactions',
+          'recurring_transactions',
+          'ai_recognition_drafts',
+        ]) {
+          await customStatement(
+            'UPDATE $table SET account_id = ?1 WHERE ledger_id = ?2 AND account_id = ?3',
+            [cloneId, targetLedgerId, account.id],
+          );
+          await customStatement(
+            'UPDATE $table SET to_account_id = ?1 WHERE ledger_id = ?2 AND to_account_id = ?3',
+            [cloneId, targetLedgerId, account.id],
+          );
+        }
+        await _copyAccountLocalPrefsBestEffort(account.id, cloneId);
+        await into(localChanges).insert(
+          LocalChangesCompanion.insert(
+            entityType: 'account',
+            entityId: cloneId,
+            entitySyncId: cloneSyncId,
+            ledgerId: 0,
+            action: 'create',
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _copyAccountLocalPrefsBestEffort(int fromId, int toId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final rule = prefs.getString('cc_billing_day_rule_$fromId');
+      if (rule != null) {
+        await prefs.setString('cc_billing_day_rule_$toId', rule);
+      }
+      final reminderEnabled = prefs.getBool('cc_reminder_enabled_$fromId');
+      if (reminderEnabled != null) {
+        await prefs.setBool('cc_reminder_enabled_$toId', reminderEnabled);
+      }
+      final reminderDays = prefs.getInt('cc_reminder_days_$fromId');
+      if (reminderDays != null) {
+        await prefs.setInt('cc_reminder_days_$toId', reminderDays);
+      }
+    } catch (_) {
+      // 纯 NativeDatabase 测试或无平台偏好存储时忽略本地偏好复制。
+    }
+  }
 
   /// Migration helper: 列不存在再 ALTER ADD,避免 partial state 重跑时
   /// "duplicate column" 把启动卡死。

@@ -84,11 +84,15 @@ class EntitySerializer {
   static Map<String, dynamic> serializeAccount(
     Account account, {
     String? billingDayRule,
+    String? ledgerSyncId,
   }) {
     final validBillingDayRule =
         CreditBillingDayRule.tryFromStorage(billingDayRule)?.storageValue;
     return {
       'syncId': account.syncId,
+      // 账户归属账本的 syncId：账户实体仍走 user-global 同步通道，用 payload
+      // 内的 ledgerSyncId 表达“每个账本独立账户”的归属关系。
+      if (ledgerSyncId != null) 'ledgerSyncId': ledgerSyncId,
       'name': account.name,
       'type': account.type,
       'currency': account.currency,

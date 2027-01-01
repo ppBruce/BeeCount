@@ -175,13 +175,38 @@ extension SyncEngineApplyExt on SyncEngine {
       }
     }
 
+    Future<int?> resolveOwnedAccountId(
+        String? rawSyncId, String? fallbackName) async {
+      final bySyncId = await _resolveAccountIdBySyncId(rawSyncId);
+      if (isEditorSharedLedger == true || ledgerIdInt <= 0) {
+        return bySyncId ??
+            await _resolveAccountId(
+                accountName: fallbackName, ledgerId: ledgerIdInt);
+      }
+      if (bySyncId != null) {
+        final acc = await (db.select(db.accounts)
+              ..where((a) => a.id.equals(bySyncId)))
+            .getSingleOrNull();
+        if (acc != null && acc.ledgerId == ledgerIdInt) return bySyncId;
+        if (fallbackName != null && fallbackName.isNotEmpty) {
+          final localMatch = await (db.select(db.accounts)
+                ..where((a) => a.ledgerId
+                    .equals(ledgerIdInt) &
+                    a.name.equals(fallbackName))
+                ..limit(1))
+              .getSingleOrNull();
+          if (localMatch != null) return localMatch.id;
+        }
+        return bySyncId;
+      }
+      return _resolveAccountId(
+          accountName: fallbackName, ledgerId: ledgerIdInt);
+    }
+
     final rawAccountId = (payload['accountId'] as String?) ??
         (isTransfer ? payload['fromAccountId'] as String? : null);
-    int? accountId = await _resolveAccountIdBySyncId(rawAccountId) ??
-        await _resolveAccountId(
-          accountName: accountName,
-          ledgerId: ledgerIdInt,
-        );
+    int? accountId =
+        await resolveOwnedAccountId(rawAccountId, accountName);
     String? accountSyncIdOverride;
     if (accountId == null && rawAccountId != null && rawAccountId.isNotEmpty) {
       final shared = await (db.select(db.sharedLedgerAccounts)
@@ -191,11 +216,8 @@ extension SyncEngineApplyExt on SyncEngine {
     }
 
     final rawToAccountId = payload['toAccountId'] as String?;
-    int? toAccountId = await _resolveAccountIdBySyncId(rawToAccountId) ??
-        await _resolveAccountId(
-          accountName: toAccountName,
-          ledgerId: ledgerIdInt,
-        );
+    int? toAccountId =
+        await resolveOwnedAccountId(rawToAccountId, toAccountName);
     String? toAccountSyncIdOverride;
     if (toAccountId == null &&
         rawToAccountId != null &&
@@ -338,11 +360,23 @@ extension SyncEngineApplyExt on SyncEngine {
 
   Future<void> _applyAccountChange(BeeCountCloudSyncChange change) async {
     final syncId = change.entitySyncId;
-    // ledger_id 也按 syncId 映射到本地 int。account 表 ledgerId 是 legacy
-    // 字段，但 insert 时仍需填个有效值；映射失败再 fallback 到旧格式。
-    final ledgerIdInt = await _resolveLedgerIdBySyncId(change.ledgerId) ??
-        int.tryParse(change.ledgerId) ??
-        -1;
+    // 账户走 user-global 同步通道（change.ledgerId 常为 '__user_global__'），
+    // 真实归属账本优先取 payload['ledgerSyncId']；旧版本远端 payload 没有该键时
+    // 回退 change.ledgerId（若为有效账本）或本地首个账本。
+    final payloadLedgerSyncId =
+        (change.payload?['ledgerSyncId'] as String?)?.trim();
+    final fromPayloadLedger = await _resolveLedgerIdBySyncId(
+        payloadLedgerSyncId == null || payloadLedgerSyncId.isEmpty
+            ? null
+            : payloadLedgerSyncId);
+    final fromChangeLedger =
+        await _resolveLedgerIdBySyncId(change.ledgerId) ??
+            await _ledgerExists(int.tryParse(change.ledgerId));
+    final firstLedger = await (db.select(db.ledgers)
+          ..orderBy([(l) => d.OrderingTerm(expression: l.id)])
+          ..limit(1))
+        .getSingleOrNull();
+    final fallbackLedgerId = fromChangeLedger ?? firstLedger?.id ?? 0;
 
     if (change.action == 'delete') {
       final existing = await (db.select(db.accounts)
@@ -394,13 +428,20 @@ extension SyncEngineApplyExt on SyncEngine {
           ..where((a) => a.syncId.equals(syncId)))
         .getSingleOrNull();
 
+    final targetLedgerId = fromPayloadLedger ??
+        (existing != null && await _ledgerExists(existing.ledgerId) != null
+            ? existing.ledgerId
+            : fallbackLedgerId);
+
     // Fallback：syncId 查不到 → 本地可能是 seed 默认账户（syncId 为 NULL），
-    // 按 name 匹配一条 NULL syncId 的行，把 syncId 补上，后面走 update 分支。
-    // 这样 device B 首次 pull 远端账户不会再插第二份同名 seed。
+    // 在本账本内按 name 匹配一条 NULL syncId 的行，把 syncId 补上，后面走 update 分支。
+    // 这样 device B 首次 pull 远端账户不会再插第二份同名 seed，也不会误收编其他账本同名账户。
     if (existing == null && name.isNotEmpty) {
       final seeded = await (db.select(db.accounts)
             ..where((a) => a.name.equals(name))
-            ..where((a) => a.syncId.isNull()))
+            ..where((a) => a.syncId.isNull())
+            ..where((a) => a.ledgerId.equals(targetLedgerId))
+            ..limit(1))
           .getSingleOrNull();
       if (seeded != null) {
         await (db.update(db.accounts)..where((a) => a.id.equals(seeded.id)))
@@ -416,6 +457,7 @@ extension SyncEngineApplyExt on SyncEngine {
       localId = existing.id;
       await (db.update(db.accounts)..where((a) => a.id.equals(localId)))
           .write(AccountsCompanion(
+        ledgerId: d.Value(targetLedgerId),
         name: d.Value(name),
         type: d.Value(type),
         currency: d.Value(currency),
@@ -436,7 +478,7 @@ extension SyncEngineApplyExt on SyncEngine {
     } else {
       localId = await db.into(db.accounts).insert(
             AccountsCompanion.insert(
-              ledgerId: ledgerIdInt,
+              ledgerId: targetLedgerId,
               name: name,
               type: d.Value(type),
               currency: d.Value(currency),
@@ -493,6 +535,13 @@ extension SyncEngineApplyExt on SyncEngine {
       entitySyncId: syncId,
       ledgerId: 0,
     );
+  }
+
+  Future<int?> _ledgerExists(int? id) async {
+    if (id == null || id <= 0) return null;
+    final row = await (db.select(db.ledgers)..where((l) => l.id.equals(id)))
+        .getSingleOrNull();
+    return row?.id;
   }
 
   Future<void> _applyCategoryChange(BeeCountCloudSyncChange change) async {

@@ -52,9 +52,13 @@ extension SyncEngineSerializationExt on SyncEngine {
             );
           }
         }
+        final ownerLedger = await (db.select(db.ledgers)
+              ..where((l) => l.id.equals(account.ledgerId)))
+            .getSingleOrNull();
         return EntitySerializer.serializeAccount(
           account,
           billingDayRule: billingDayRule,
+          ledgerSyncId: ownerLedger?.syncId,
         );
 
       case 'exchange_rate_override':
@@ -648,6 +652,7 @@ extension SyncEngineSerializationExt on SyncEngine {
                 billingDayRule: a.type == 'credit_card'
                     ? billingRules[a.id]?.storageValue
                     : null,
+                ledgerSyncId: ledger.syncId,
               ))
           .toList(),
       'categories': categories.map((c) {

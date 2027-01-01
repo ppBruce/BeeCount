@@ -591,7 +591,7 @@ class AppLinkService {
   Future<int?> _findOrCreateAccountId(BaseRepository repo, String name, int ledgerId) async {
     final accounts = await repo.getAllAccounts();
     for (final acc in accounts) {
-      if (acc.name == name) {
+      if (acc.name == name && (acc.ledgerId == ledgerId || acc.ledgerId == 0)) {
         return acc.id;
       }
     }

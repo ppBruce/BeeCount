@@ -205,6 +205,7 @@ class DataImportService {
       data.accounts,
       defaultCurrency: data.currency ?? defaultCurrency,
       recordChanges: recordChanges,
+      targetLedgerId: ledgerId,
     );
 
     // 3. 导入分类
@@ -228,12 +229,13 @@ class DataImportService {
     return result;
   }
 
-  /// 导入账户(全局按名称去重)。public — sync_diff_service 也复用,避免维护两套。
+  /// 导入账户(按目标账本内名称去重)。public — sync_diff_service 也复用,避免维护两套。
   Future<Map<String, int>> importAccounts(
     BaseRepository repo,
     List<ImportAccount> accounts, {
     String defaultCurrency = 'CNY',
     bool recordChanges = true,
+    int? targetLedgerId,
   }) async {
     final accountNameToId = <String, int>{};
 
@@ -243,9 +245,19 @@ class DataImportService {
     int created = 0;
 
     try {
+      var effectiveLedgerId = targetLedgerId ?? 0;
+      if (effectiveLedgerId <= 0) {
+        final ledgers = await repo.getAllLedgers();
+        if (ledgers.isNotEmpty) {
+          effectiveLedgerId =
+              ledgers.map((l) => l.id).reduce((a, b) => a < b ? a : b);
+        }
+      }
       final existingAccounts = await repo.getAllAccounts();
       for (final acc in existingAccounts) {
-        accountNameToId[acc.name] = acc.id;
+        if (effectiveLedgerId <= 0 || acc.ledgerId == effectiveLedgerId) {
+          accountNameToId[acc.name] = acc.id;
+        }
       }
 
       for (final acc in accounts) {
@@ -253,7 +265,7 @@ class DataImportService {
           final int id;
           if (!recordChanges && repo is LocalRepository) {
             id = await repo.createAccountWithoutChangeTracking(
-              ledgerId: 0, // 账户独立,不绑定账本
+              ledgerId: effectiveLedgerId,
               name: acc.name,
               type: acc.type ?? 'cash',
               currency: acc.currency ?? defaultCurrency,
@@ -263,7 +275,7 @@ class DataImportService {
             );
           } else {
             id = await repo.createAccount(
-              ledgerId: 0, // 账户独立,不绑定账本
+              ledgerId: effectiveLedgerId,
               name: acc.name,
               type: acc.type ?? 'cash',
               currency: acc.currency ?? defaultCurrency,

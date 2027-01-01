@@ -262,7 +262,8 @@ class TransactionsSyncManager implements SyncService {
       final base = (data.currency ?? ledger.currency).toUpperCase();
       _legacyCurrency(base);
       final accounts = {
-        for (final account in await repo.getAllAccounts()) account.name: account
+        for (final account in await repo.getAllAccounts())
+          if (account.ledgerId == ledgerId) account.name: account
       };
       final accountIds = {
         for (final account in accounts.values) account.name: account.id
@@ -282,7 +283,7 @@ class TransactionsSyncManager implements SyncService {
         } else {
           final flags = snapshot.accountFlags[account.name];
           final createdId = await repo.createAccount(
-            ledgerId: 0,
+            ledgerId: ledgerId,
             name: account.name,
             type: account.type ?? 'cash',
             currency: currency,

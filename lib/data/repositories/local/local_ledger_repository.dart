@@ -183,13 +183,23 @@ class LocalLedgerRepository implements LedgerRepository {
 
   @override
   Future<void> deleteLedger(int id) async {
-    // 先删除该账本下的所有交易与周期规则，再删除账本本身（防止残留孤儿周期规则）
+    // 先删除该账本下的交易、周期规则与独立资产账户，再删除账本本身
     await db.transaction(() async {
+      final ledgerAccountIds = await (db.select(db.accounts)
+            ..where((a) => a.ledgerId.equals(id)))
+          .map((a) => a.id)
+          .get();
       await (db.delete(db.transactions)..where((t) => t.ledgerId.equals(id)))
           .go();
       await (db.delete(db.recurringTransactions)
             ..where((r) => r.ledgerId.equals(id)))
           .go();
+      if (ledgerAccountIds.isNotEmpty) {
+        await (db.delete(db.legacyValuationNotices)
+              ..where((n) => n.accountId.isIn(ledgerAccountIds)))
+            .go();
+        await (db.delete(db.accounts)..where((a) => a.ledgerId.equals(id))).go();
+      }
       await (db.delete(db.ledgers)..where((tbl) => tbl.id.equals(id))).go();
     });
   }

@@ -23,7 +23,11 @@ final transferInlineAccountsProvider = FutureProvider.autoDispose
     final ledger = await repo.getLedgerById(query.ledgerId);
     isEditorInShared =
         ledger != null && ledger.isShared && ledger.myRole != 'owner';
-    accounts = accounts.where((account) => !account.hidden).toList();
+    accounts = accounts
+        .where((account) =>
+            !account.hidden &&
+            (query.ledgerId <= 0 || account.ledgerId == query.ledgerId))
+        .toList();
   }
   // Preserve the existing pinned hidden-account compatibility for editing and
   // copying, as well as Owner's excludeFromTotal accounts in shared ledgers;
@@ -40,7 +44,11 @@ final transferInlineAccountsProvider = FutureProvider.autoDispose
       id,
       ledgerSyncId: isEditorInShared ? scope!.ledgerSyncId : null,
     );
-    if (account != null && (account.hidden || account.excludeFromTotal)) {
+    if (account != null &&
+        (account.hidden || account.excludeFromTotal) &&
+        (isEditorInShared ||
+            query.ledgerId <= 0 ||
+            account.ledgerId == query.ledgerId)) {
       accounts = [...accounts, account];
     }
   }
@@ -110,7 +118,11 @@ Future<void> validateTransferInlineWrite(
     scope = await repo.db.loadLedgerPickerContext(ledgerId);
     available = await repo.db.filterAccountsForLedger(available, scope);
   } else {
-    available = available.where((account) => !account.hidden).toList();
+    available = available
+        .where((account) =>
+            !account.hidden &&
+            (ledgerId <= 0 || account.ledgerId == ledgerId))
+        .toList();
   }
   final isEditorInShared =
       scope?.isEditorInShared ?? (ledger.isShared && ledger.myRole != 'owner');
@@ -134,7 +146,9 @@ Future<void> validateTransferInlineWrite(
           id,
           ledgerSyncId: isEditorInShared ? scope!.ledgerSyncId : null,
         );
-        if (pinned != null && (pinned.hidden || pinned.excludeFromTotal)) {
+        if (pinned != null &&
+            (pinned.hidden || pinned.excludeFromTotal) &&
+            (isEditorInShared || ledgerId <= 0 || pinned.ledgerId == ledgerId)) {
           value = pinned;
         }
       }

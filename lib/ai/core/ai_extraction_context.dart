@@ -83,6 +83,7 @@ class AiExtractionContext {
           ledgerSyncId: ledger.syncId,
           isShared: ledger.isShared,
           myRole: ledger.myRole,
+          ledgerId: ledger.id,
         );
         if (pickerCtx.isEditorInShared &&
             (pickerCtx.ledgerSyncId == null ||
@@ -97,7 +98,7 @@ class AiExtractionContext {
         candidateAccounts = const [];
       } else {
         candidateAccounts = (await repository.getAllAccounts())
-            .where((a) => !a.hidden)
+            .where((a) => !a.hidden && a.ledgerId == ledger.id)
             .toList();
       }
       // 账户隐藏(#240)与共享账本隔离:仅向 AI 暴露当前账本可见的非隐藏账户

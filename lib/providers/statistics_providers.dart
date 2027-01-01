@@ -131,7 +131,7 @@ final netWorthBreakdownProvider = FutureProvider.autoDispose<({double totalAsset
   ref.watch(statsRefreshProvider);
   final link = ref.keepAlive();
   ref.onDispose(() => link.close());
-  return repo.getNetWorthBreakdown();
+  return repo.getNetWorthBreakdown(ledgerId: ref.watch(currentLedgerIdProvider));
 });
 
 // 统计：按币种分组的净资产分解
@@ -142,7 +142,8 @@ final netWorthBreakdownByCurrencyProvider = FutureProvider.autoDispose<
     ref.watch(statsRefreshProvider);
     final link = ref.keepAlive();
     ref.onDispose(() => link.close());
-    return repo.getNetWorthBreakdownByCurrency();
+    return repo.getNetWorthBreakdownByCurrency(
+        ledgerId: ref.watch(currentLedgerIdProvider));
   },
 );
 
@@ -154,7 +155,10 @@ final netWorthTrendProvider = FutureProvider.family
   ref.watch(statsRefreshProvider);
   final link = ref.keepAlive();
   ref.onDispose(() => link.close());
-  return repo.getNetWorthDailyBalances(startDate: params.startDate, endDate: params.endDate);
+  return repo.getNetWorthDailyBalances(
+      startDate: params.startDate,
+      endDate: params.endDate,
+      ledgerId: ref.watch(currentLedgerIdProvider));
 });
 
 /// 净值趋势序列(资产/负债/净资产每日),范围参数化。
@@ -175,7 +179,10 @@ final netWorthTrendSeriesProvider = FutureProvider.family.autoDispose<
   final link = ref.keepAlive();
   ref.onDispose(() => link.close());
   return repo.getNetWorthTrendSeries(
-      startDate: params.startDate, endDate: params.endDate, ratesToBase: ratesToBase);
+      startDate: params.startDate,
+      endDate: params.endDate,
+      ratesToBase: ratesToBase,
+      ledgerId: ref.watch(currentLedgerIdProvider));
 });
 
 /// 全局最早一笔交易的发生时间（净值趋势「全部」范围的起点）。无交易返回 null。
@@ -193,5 +200,6 @@ final assetCompositionProvider = FutureProvider.autoDispose<List<({String type, 
   ref.watch(statsRefreshProvider);
   final link = ref.keepAlive();
   ref.onDispose(() => link.close());
-  return repo.getAssetCompositionByType();
+  return repo.getAssetCompositionByType(
+      ledgerId: ref.watch(currentLedgerIdProvider));
 });

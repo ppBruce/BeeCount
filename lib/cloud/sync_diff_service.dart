@@ -292,6 +292,7 @@ class SyncDiffService {
       repo,
       importData.accounts,
       defaultCurrency: importData.currency ?? 'CNY',
+      targetLedgerId: ledgerId,
     );
     final tagNameToId =
         await dataImportService.importTags(repo, importData.tags);

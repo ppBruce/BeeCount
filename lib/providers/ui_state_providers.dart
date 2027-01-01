@@ -16,6 +16,8 @@ import 'update_providers.dart';
 import 'app_update_providers.dart';
 import 'smart_billing_providers.dart';
 import '../data/db.dart';
+import '../data/repositories/base_repository.dart';
+import '../utils/default_account_prefs.dart';
 import '../utils/month_range.dart';
 import '../services/data/recurring_transaction_service.dart';
 import '../services/billing/post_processor.dart';
@@ -369,46 +371,85 @@ final welcomeCheckProvider = FutureProvider<bool>((ref) async {
   return false;
 });
 
-// 默认收入账户ID持久化
+// 默认收入账户ID持久化（按当前账本读取）
 final defaultIncomeAccountIdProvider =
     FutureProvider.autoDispose<int?>((ref) async {
   final prefs = await SharedPreferences.getInstance();
+  final ledgerId = ref.watch(currentLedgerIdProvider);
+  final repo = ref.watch(repositoryProvider);
   final link = ref.keepAlive();
   ref.onDispose(() => link.close());
-  return prefs.getInt('default_income_account_id');
+  return readDefaultAccountIdForLedger(
+    prefs,
+    isIncome: true,
+    ledgerId: ledgerId,
+    loadAccount: repo.getAccount,
+  );
 });
 
-// 默认支出账户ID持久化
+// 默认支出账户ID持久化（按当前账本读取）
 final defaultExpenseAccountIdProvider =
     FutureProvider.autoDispose<int?>((ref) async {
   final prefs = await SharedPreferences.getInstance();
+  final ledgerId = ref.watch(currentLedgerIdProvider);
+  final repo = ref.watch(repositoryProvider);
   final link = ref.keepAlive();
   ref.onDispose(() => link.close());
-  return prefs.getInt('default_expense_account_id');
+  return readDefaultAccountIdForLedger(
+    prefs,
+    isIncome: false,
+    ledgerId: ledgerId,
+    loadAccount: repo.getAccount,
+  );
 });
 
 class DefaultAccountSetter {
-  Future<void> setDefaultIncomeAccountId(int? accountId) async {
+  final BaseRepository? _repository;
+  final int Function()? _readCurrentLedgerId;
+
+  DefaultAccountSetter({
+    BaseRepository? repository,
+    int Function()? readCurrentLedgerId,
+  })  : _repository = repository,
+        _readCurrentLedgerId = readCurrentLedgerId;
+
+  Future<void> setDefaultIncomeAccountId(int? accountId, {int? ledgerId}) async {
     final prefs = await SharedPreferences.getInstance();
-    if (accountId == null) {
-      await prefs.remove('default_income_account_id');
-    } else {
-      await prefs.setInt('default_income_account_id', accountId);
-    }
+    await writeDefaultAccountIdForLedger(
+      prefs,
+      isIncome: true,
+      ledgerId: await _resolveLedgerId(accountId, ledgerId),
+      accountId: accountId,
+    );
   }
 
-  Future<void> setDefaultExpenseAccountId(int? accountId) async {
+  Future<void> setDefaultExpenseAccountId(int? accountId, {int? ledgerId}) async {
     final prefs = await SharedPreferences.getInstance();
-    if (accountId == null) {
-      await prefs.remove('default_expense_account_id');
-    } else {
-      await prefs.setInt('default_expense_account_id', accountId);
+    await writeDefaultAccountIdForLedger(
+      prefs,
+      isIncome: false,
+      ledgerId: await _resolveLedgerId(accountId, ledgerId),
+      accountId: accountId,
+    );
+  }
+
+  Future<int> _resolveLedgerId(int? accountId, int? explicitLedgerId) async {
+    if (explicitLedgerId != null && explicitLedgerId > 0) {
+      return explicitLedgerId;
     }
+    if (accountId != null && _repository != null) {
+      final account = await _repository.getAccount(accountId);
+      if (account != null && account.ledgerId > 0) return account.ledgerId;
+    }
+    return _readCurrentLedgerId?.call() ?? 0;
   }
 }
 
 final defaultAccountSetterProvider = Provider<DefaultAccountSetter>((ref) {
-  return DefaultAccountSetter();
+  return DefaultAccountSetter(
+    repository: ref.watch(repositoryProvider),
+    readCurrentLedgerId: () => ref.read(currentLedgerIdProvider),
+  );
 });
 
 // AI小助手开关状态持久化
