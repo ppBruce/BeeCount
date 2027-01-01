@@ -1,5 +1,6 @@
 import 'package:beecount_business_ui/beecount_business_ui.dart';
 import 'package:beecount_ui/beecount_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -8,10 +9,12 @@ import '../../../../data/db.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../recurring_transaction_edit_page.dart';
 import '../../../../providers.dart';
+import '../../../../providers/recurring_bill_sort_provider.dart';
 import '../../../../services/billing/post_processor.dart';
 import '../../../../services/data/recurring_transaction_service.dart';
 import '../../../../styles/tokens.dart';
 import '../../../../utils/category_utils.dart';
+import '../../../../utils/recurring_bill_sort.dart';
 import '../../../shared/formatting/amount_text.dart';
 import '../../../shared/scaffold/widgets/page_scaffold.dart';
 import '../../../shared/resources/bindings/recording_category_icon.dart';
@@ -37,6 +40,101 @@ class RecurringBillsControls extends ConsumerStatefulWidget {
 class _RecurringBillsControlsState
     extends ConsumerState<RecurringBillsControls> {
   final pending = <int>{};
+  List<int>? _optimisticManualOrder;
+
+  List<RecurringTransaction> _displayedRecords(
+    List<RecurringTransaction> records,
+    RecurringBillSortMode mode,
+    List<int> savedManualOrder,
+  ) {
+    if (mode == RecurringBillSortMode.manual) {
+      return applyManualRecurringOrder(
+          records, _optimisticManualOrder ?? savedManualOrder);
+    }
+    return sortRecurringByNextDate(records);
+  }
+
+  Future<void> _showSortSheet(
+    RecurringBillSortMode currentMode,
+    List<RecurringTransaction> displayed,
+  ) async {
+    final l = AppLocalizations.of(context);
+    final selected = await showBeeSheet<RecurringBillSortMode>(
+      context,
+      title: l.categoryDetailSortTitle,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        BeeMenuRow(
+            title: l.recurringSortByNextDate,
+            selected: currentMode == RecurringBillSortMode.nextDate,
+            onTap: () =>
+                Navigator.pop(context, RecurringBillSortMode.nextDate)),
+        BeeMenuRow(
+            title: l.recurringSortManual,
+            selected: currentMode == RecurringBillSortMode.manual,
+            onTap: () => Navigator.pop(context, RecurringBillSortMode.manual)),
+      ]),
+    );
+    if (selected == null || !mounted) return;
+    if (selected == RecurringBillSortMode.manual) {
+      final saved =
+          ref.read(recurringBillManualOrderProvider).valueOrNull ??
+              const <int>[];
+      final ordered = saved.isEmpty
+          ? displayed
+          : applyManualRecurringOrder(displayed, saved);
+      final ids = [for (final record in ordered) record.id];
+      setState(() => _optimisticManualOrder = ids);
+      try {
+        await ref
+            .read(recurringBillManualOrderProvider.notifier)
+            .setOrder(ids);
+      } catch (_) {
+        if (mounted) setState(() => _optimisticManualOrder = null);
+      }
+    } else {
+      setState(() => _optimisticManualOrder = null);
+    }
+    if (!mounted) return;
+    try {
+      await ref
+          .read(recurringBillSortModeProvider.notifier)
+          .setMode(selected);
+    } catch (_) {
+      if (mounted) {
+        showBeeToast(context, AppLocalizations.of(context).commonFailed,
+            tone: BeeTone.error);
+      }
+    }
+  }
+
+  Future<void> _onManualReorder(
+    int oldIndex,
+    int newIndex,
+    List<RecurringTransaction> current,
+  ) async {
+    if (newIndex > oldIndex) newIndex--;
+    if (oldIndex < 0 ||
+        oldIndex >= current.length ||
+        newIndex < 0 ||
+        newIndex >= current.length ||
+        oldIndex == newIndex) return;
+    final next = List<RecurringTransaction>.of(current);
+    next.insert(newIndex, next.removeAt(oldIndex));
+    final ids = [for (final record in next) record.id];
+    final previous = _optimisticOrder;
+    setState(() => _optimisticManualOrder = ids);
+    try {
+      await ref
+          .read(recurringBillManualOrderProvider.notifier)
+          .setOrder(ids);
+    } catch (_) {
+      if (mounted && listEquals(_optimisticManualOrder, ids)) {
+        setState(() => _optimisticManualOrder = previous);
+        showBeeToast(context, AppLocalizations.of(context).commonFailed,
+            tone: BeeTone.error);
+      }
+    }
+  }
 
   Future<void> openEditor([RecurringTransaction? recurring]) async {
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
@@ -82,12 +180,27 @@ class _RecurringBillsControlsState
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final data = ref.watch(allRecurringTransactionsProvider);
+    final sortMode = ref.watch(recurringBillSortModeProvider).valueOrNull ??
+        RecurringBillSortMode.nextDate;
+    final savedManualOrder =
+        ref.watch(recurringBillManualOrderProvider).valueOrNull ??
+            const <int>[];
+    final headerRecords = data.valueOrNull ?? const <RecurringTransaction>[];
+    final headerDisplayed =
+        _displayedRecords(headerRecords, sortMode, savedManualOrder);
     return V4PageScaffold(
         body: Column(children: [
       BeePageHeader(
           title: l.recurringTransactionTitle,
           leading: const BackButton(),
           actions: [
+            BeeIconButton(
+                key: const ValueKey('recurring-sort-button'),
+                label: l.categoryDetailSortTitle,
+                icon: const BeeLineIcon('ArrowDownUp'),
+                onPressed: headerRecords.isEmpty
+                    ? null
+                    : () => _showSortSheet(sortMode, headerDisplayed)),
             BeeIconButton(
                 label: l.recurringTransactionAdd,
                 icon: const BeeLineIcon('Plus'),
@@ -104,32 +217,87 @@ class _RecurringBillsControlsState
                       label: l.v4RecordingRetry,
                       onPressed: () =>
                           ref.invalidate(allRecurringTransactionsProvider))),
-              data: (records) => records.isEmpty
-                  ? BeeEmptyState(
+              data: (records) {
+                if (records.isEmpty) {
+                  return BeeEmptyState(
                       title: l.recurringTransactionEmpty,
                       message: l.recurringTransactionEmptyHint,
                       icon: const BeeLineIcon('Repeat2', size: 40),
                       action: BeeButton(
                           label: l.recurringTransactionAdd,
-                          onPressed: openEditor))
-                  : ListView.separated(
+                          onPressed: openEditor));
+                }
+                if (sortMode == RecurringBillSortMode.manual) {
+                  final ordered =
+                      _displayedRecords(records, sortMode, savedManualOrder);
+                  return ReorderableListView(
                       padding: const EdgeInsets.all(17),
-                      itemCount: records.length + 1,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
-                      itemBuilder: (_, index) {
-                        if (index == 0) {
-                          return BeeRecurringUsageNotice(
-                              title: l.recurringTransactionUsageTitle,
-                              description: l.v4RecurringUsageSummary);
-                        }
-                        final record = records[index - 1];
-                        return RecurringBillBinding(
-                            key: ValueKey('recurring-rule-${record.id}'),
-                            recurring: record,
-                            busy: pending.contains(record.id),
-                            onOpen: () => openEditor(record),
-                            onToggle: (value) => toggle(record, value));
-                      })))
+                      buildDefaultDragHandles: false,
+                      header: Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                BeeRecurringUsageNotice(
+                                    title: l.recurringTransactionUsageTitle,
+                                    description: l.v4RecurringUsageSummary),
+                                const SizedBox(height: 10),
+                                Text(l.recurringManualSortHint,
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: Theme.of(context).hintColor)),
+                              ])),
+                      onReorder: (oldIndex, newIndex) =>
+                          _onManualReorder(oldIndex, newIndex, ordered),
+                      children: [
+                        for (var index = 0; index < ordered.length; index++)
+                          Padding(
+                              key: ValueKey(
+                                  'recurring-manual-row-${ordered[index].id}'),
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Row(children: [
+                                Expanded(
+                                    child: RecurringBillBinding(
+                                        key: ValueKey(
+                                            'recurring-rule-${ordered[index].id}'),
+                                        recurring: ordered[index],
+                                        busy: pending
+                                            .contains(ordered[index].id),
+                                        onOpen: () =>
+                                            openEditor(ordered[index]),
+                                        onToggle: (value) => toggle(
+                                            ordered[index], value))),
+                                ReorderableDragStartListener(
+                                    index: index,
+                                    child: const SizedBox(
+                                        width: 40,
+                                        height: 40,
+                                        child: Icon(Icons.drag_handle,
+                                            size: 20))),
+                              ])),
+                      ]);
+                }
+                final sorted = _displayedRecords(records, sortMode,
+                    savedManualOrder);
+                return ListView.separated(
+                    padding: const EdgeInsets.all(17),
+                    itemCount: sorted.length + 1,
+                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    itemBuilder: (_, index) {
+                      if (index == 0) {
+                        return BeeRecurringUsageNotice(
+                            title: l.recurringTransactionUsageTitle,
+                            description: l.v4RecurringUsageSummary);
+                      }
+                      final record = sorted[index - 1];
+                      return RecurringBillBinding(
+                          key: ValueKey('recurring-rule-${record.id}'),
+                          recurring: record,
+                          busy: pending.contains(record.id),
+                          onOpen: () => openEditor(record),
+                          onToggle: (value) => toggle(record, value));
+                    });
+              }))
     ]));
   }
 }

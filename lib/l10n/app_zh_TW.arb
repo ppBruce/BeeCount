@@ -5535,5 +5535,8 @@
     "annualSpecialSubtitle": "帶配樂回顧全年星軌，可儲存專屬年度星圖",
     "annualSpecialAction": "開啟",
     "annualReportPreferences": "年度帳單偏好",
-  "transferSwapAccounts": "互換帳戶"
+  "transferSwapAccounts": "互換帳戶",
+    "recurringSortByNextDate": "下次記帳日期",
+    "recurringSortManual": "手動排序",
+    "recurringManualSortHint": "拖動右側把手調整順序"
 }

@@ -7227,5 +7227,8 @@
   "annualSpecialSubtitle": "Revisit your year in 3D with music and a star map",
   "annualSpecialAction": "Explore",
   "annualReportPreferences": "Annual report preferences",
-  "transferSwapAccounts": "Swap accounts"
+  "transferSwapAccounts": "Swap accounts",
+  "recurringSortByNextDate": "Next billing date",
+  "recurringSortManual": "Manual sort",
+  "recurringManualSortHint": "Drag the handle on the right to reorder"
 }

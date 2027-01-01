@@ -6054,5 +6054,8 @@
   "annualSpecialSubtitle": "带配乐回顾全年星轨，可保存专属年度星图",
   "annualSpecialAction": "开启",
   "annualReportPreferences": "年度账单偏好",
-  "transferSwapAccounts": "互换账户"
+  "transferSwapAccounts": "互换账户",
+  "recurringSortByNextDate": "下次记账日期",
+  "recurringSortManual": "手动排序",
+  "recurringManualSortHint": "拖动右侧把手调整顺序"
 }
