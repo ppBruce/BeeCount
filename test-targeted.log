@@ -1,0 +1,200 @@
+
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart: 真实SQLite：日历收支沿用native快照、排除收支，转账不参与且排除预算仍计入
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/calendar_period_tabs_test.dart: 默认不显示历日表且无左上角日历标题，6个顶部tab与今天流水直接展示
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart: 日历与冻结设计语义色一致且保留颜色反转 dark=false redIncome=false
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart: 日历与冻结设计语义色一致且保留颜色反转 dark=false redIncome=true
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart: 日历与冻结设计语义色一致且保留颜色反转 dark=true redIncome=false
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart: 日历与冻结设计语义色一致且保留颜色反转 dark=true redIncome=true
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart: 原生朗读树保留日期以及未缩略的实际日收支
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart: 原整数与k/w缩略阈值保持
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/calendar_period_tabs_test.dart: 今天/本周/本月/本年时段范围正确并支持左右滑动或按钮切换周期
+::group::❌ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart: 真实按日列表：完整时间/外币换算/排除标记/转账保留 (failed)
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: at least one matching candidate
+  Actual: _WidgetPredicateWidgetFinder:<Found 0 widgets with widget matching predicate: []>
+   Which: means none were found but some were expected
+
+When the exception was thrown, this was the stack:
+#4      main.ready (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:95:5)
+<asynchronous suspension>
+#5      main.select15 (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:164:5)
+<asynchronous suspension>
+#6      main.<anonymous closure> (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:222:5)
+<asynchronous suspension>
+#7      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:189:15)
+<asynchronous suspension>
+#8      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1027:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart line 95
+The test description was:
+  真实按日列表：完整时间/外币换算/排除标记/转账保留
+════════════════════════════════════════════════════════════════════════════════════════════════════
+Test failed. See exception logs above.
+The test description was: 真实按日列表：完整时间/外币换算/排除标记/转账保留
+
+::endgroup::
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/calendar_period_tabs_test.dart: 今天tab点击流水进入编辑器且日历tab压缩20%并默认显示当月交易
+::group::❌ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart: 分类图标默认沿用账单编辑；正文点击同样回填原交易并取消不写 (failed)
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: at least one matching candidate
+  Actual: _WidgetPredicateWidgetFinder:<Found 0 widgets with widget matching predicate: []>
+   Which: means none were found but some were expected
+
+When the exception was thrown, this was the stack:
+#4      main.ready (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:95:5)
+<asynchronous suspension>
+#5      main.select15 (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:164:5)
+<asynchronous suspension>
+#6      main.<anonymous closure> (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:244:5)
+<asynchronous suspension>
+#7      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:189:15)
+<asynchronous suspension>
+#8      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1027:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart line 95
+The test description was:
+  分类图标默认沿用账单编辑；正文点击同样回填原交易并取消不写
+════════════════════════════════════════════════════════════════════════════════════════════════════
+Test failed. See exception logs above.
+The test description was: 分类图标默认沿用账单编辑；正文点击同样回填原交易并取消不写
+
+::endgroup::
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/calendar_period_tabs_test.dart: 320英文深色140%下6个tab与压缩日历双金额行均无溢出
+::group::❌ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart: 左右切月清除选中并显示新月流水，切今天tab显示今天流水不改交易 (failed)
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: at least one matching candidate
+  Actual: _WidgetPredicateWidgetFinder:<Found 0 widgets with widget matching predicate: []>
+   Which: means none were found but some were expected
+
+When the exception was thrown, this was the stack:
+#4      main.ready (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:95:5)
+<asynchronous suspension>
+#5      main.select15 (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:164:5)
+<asynchronous suspension>
+#6      main.<anonymous closure> (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:286:5)
+<asynchronous suspension>
+#7      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:189:15)
+<asynchronous suspension>
+#8      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1027:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart line 95
+The test description was:
+  左右切月清除选中并显示新月流水，切今天tab显示今天流水不改交易
+════════════════════════════════════════════════════════════════════════════════════════════════════
+Test failed. See exception logs above.
+The test description was: 左右切月清除选中并显示新月流水，切今天tab显示今天流水不改交易
+
+::endgroup::
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/calendar_month_jump_test.dart: 点头部月份标题 → 弹出年月滚轮选择器
+::group::❌ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart: 实际水平滑动切月同样清除当天列表 (failed)
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: at least one matching candidate
+  Actual: _WidgetPredicateWidgetFinder:<Found 0 widgets with widget matching predicate: []>
+   Which: means none were found but some were expected
+
+When the exception was thrown, this was the stack:
+#4      main.ready (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:95:5)
+<asynchronous suspension>
+#5      main.select15 (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:164:5)
+<asynchronous suspension>
+#6      main.<anonymous closure> (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:313:5)
+<asynchronous suspension>
+#7      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:189:15)
+<asynchronous suspension>
+#8      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1027:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart line 95
+The test description was:
+  实际水平滑动切月同样清除当天列表
+════════════════════════════════════════════════════════════════════════════════════════════════════
+Test failed. See exception logs above.
+The test description was: 实际水平滑动切月同样清除当天列表
+
+::endgroup::
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/calendar_month_jump_test.dart: 日历下界放宽到 2000-01-01,选择器 min/max 与日历边界同一份
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/calendar_month_jump_test.dart: 滚轮选到 2000-01 → 日历跳过去,并清空选中日收起当日列表
+::group::❌ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart: 在该日记账进入正式编辑器，日期锁到所选日中午；取消不写 (failed)
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: at least one matching candidate
+  Actual: _WidgetPredicateWidgetFinder:<Found 0 widgets with widget matching predicate: []>
+   Which: means none were found but some were expected
+
+When the exception was thrown, this was the stack:
+#4      main.ready (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:95:5)
+<asynchronous suspension>
+#5      main.select15 (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:164:5)
+<asynchronous suspension>
+#6      main.<anonymous closure> (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:325:5)
+<asynchronous suspension>
+#7      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:189:15)
+<asynchronous suspension>
+#8      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1027:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart line 95
+The test description was:
+  在该日记账进入正式编辑器，日期锁到所选日中午；取消不写
+════════════════════════════════════════════════════════════════════════════════════════════════════
+Test failed. See exception logs above.
+The test description was: 在该日记账进入正式编辑器，日期锁到所选日中午；取消不写
+
+::endgroup::
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart: 读取失败重试、刷新期间保留旧日历
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_geometry_test.dart: 日历与HTML冻结宽度、行高和选择色 dark=false
+✅ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_geometry_test.dart: 日历与HTML冻结宽度、行高和选择色 dark=true
+::group::❌ /home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart: 320英文深色140%日历、两种金额和当天操作滚动可达无溢出 (failed)
+══╡ EXCEPTION CAUGHT BY FLUTTER TEST FRAMEWORK ╞════════════════════════════════════════════════════
+The following TestFailure was thrown running a test:
+Expected: at least one matching candidate
+  Actual: _WidgetPredicateWidgetFinder:<Found 0 widgets with widget matching predicate: []>
+   Which: means none were found but some were expected
+
+When the exception was thrown, this was the stack:
+#4      main.ready (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:95:5)
+<asynchronous suspension>
+#5      main.select15 (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:164:5)
+<asynchronous suspension>
+#6      main.<anonymous closure> (file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart:363:5)
+<asynchronous suspension>
+#7      testWidgets.<anonymous closure>.<anonymous closure> (package:flutter_test/src/widget_tester.dart:189:15)
+<asynchronous suspension>
+#8      TestWidgetsFlutterBinding._runTestBody (package:flutter_test/src/binding.dart:1027:5)
+<asynchronous suspension>
+<asynchronous suspension>
+(elided one frame from package:stack_trace)
+
+This was caught by the test expectation on the following line:
+  file:///home/runner/work/BeeCount/BeeCount/test/widgets/v4_calendar_page_test.dart line 95
+The test description was:
+  320英文深色140%日历、两种金额和当天操作滚动可达无溢出
+════════════════════════════════════════════════════════════════════════════════════════════════════
+Test failed. See exception logs above.
+The test description was: 320英文深色140%日历、两种金额和当天操作滚动可达无溢出
+
+::endgroup::
+
+::error::17 tests passed, 6 failed.
