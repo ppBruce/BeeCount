@@ -174,7 +174,7 @@ jobs:
               exit 1
             fi
           done
-          timeout -k 30s 360s flutter test --no-pub --concurrency=2 --fail-fast --timeout=60s "${CALENDAR_TESTS[@]}" 2>&1 | tee test-targeted.log
+          timeout -k 30s 360s flutter test --no-pub --concurrency=2 --timeout=60s "${CALENDAR_TESTS[@]}" 2>&1 | tee test-targeted.log
           timeout -k 30s 900s flutter test --no-pub --concurrency=2 "${OTHER_TESTS[@]}" 2>&1 | tee -a test-targeted.log
 
       - name: Build APK (release, arm64-v8a)

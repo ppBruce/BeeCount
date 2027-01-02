@@ -151,6 +151,11 @@ void main() {
   Future<void> openTab(WidgetTester t, String name) async {
     await t.tap(find.byKey(ValueKey('calendar-tab-$name')));
     await pumpFrames(t, frames: 16);
+    final label = find.byKey(const ValueKey('calendar-period-label'));
+    if (label.evaluate().isNotEmpty) {
+      await t.tap(label);
+      await pumpFrames(t, frames: 12);
+    }
   }
 
   testWidgets('默认不显示历日表且无左上角日历标题，6个顶部tab与今天流水直接展示', (t) async {
