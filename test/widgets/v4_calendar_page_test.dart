@@ -130,7 +130,7 @@ void main() {
   }
 
   Finder calendar() => find.byWidgetPredicate((w) => w is TableCalendar);
-  Finder visibleMonthDay(WidgetTester t, String dayText) {
+  Element visibleMonthDayElement(WidgetTester t, String dayText) {
     final table = calendar();
     final pageView = find
         .descendant(of: table, matching: find.byType(PageView))
@@ -148,14 +148,19 @@ void main() {
         })
         .toList();
     expect(matches, hasLength(1));
-    return find.byWidget(matches.first.widget);
+    return matches.first;
+  }
+
+  Offset visibleMonthDayCenter(WidgetTester t, String dayText) {
+    final r = visibleMonthDayElement(t, dayText).renderObject! as RenderBox;
+    return r.localToGlobal(r.size.center(Offset.zero));
   }
 
   Future<void> select15(WidgetTester t) async {
-    final day15 = visibleMonthDay(t, '15');
-    await t.ensureVisible(day15);
+    await Scrollable.ensureVisible(visibleMonthDayElement(t, '15'),
+        duration: Duration.zero);
     await pumpFrames(t, frames: 12);
-    await t.tap(day15);
+    await t.tapAt(visibleMonthDayCenter(t, '15'));
     await ready(
         t,
         find.byWidgetPredicate(

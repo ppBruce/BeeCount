@@ -148,7 +148,7 @@ void main() {
     await t.pump(const Duration(seconds: 2));
   }
 
-  Finder visibleMonthDay(WidgetTester t, String dayText) {
+  Element visibleMonthDayElement(WidgetTester t, String dayText) {
     final table = find.byWidgetPredicate((w) => w is TableCalendar);
     final pageView = find
         .descendant(of: table, matching: find.byType(PageView))
@@ -166,7 +166,12 @@ void main() {
         })
         .toList();
     expect(matches, hasLength(1));
-    return find.byWidget(matches.first.widget);
+    return matches.first;
+  }
+
+  Offset visibleMonthDayCenter(WidgetTester t, String dayText) {
+    final r = visibleMonthDayElement(t, dayText).renderObject! as RenderBox;
+    return r.localToGlobal(r.size.center(Offset.zero));
   }
 
   Future<void> openTab(WidgetTester t, String name) async {
@@ -259,8 +264,7 @@ void main() {
     expect(table.daysOfWeekHeight, closeTo(30 * 0.8, 0.001));
     expect(t.takeException(), isNull);
 
-    final day15 = visibleMonthDay(t, '15');
-    await t.tap(day15);
+    await t.tapAt(visibleMonthDayCenter(t, '15'));
     await waitFor(t, find.byType(BeeCalendarDayHeading));
     expect(visibleTitles(t), containsAll(['月中支出', '月中收入']));
     expect(visibleTitles(t), isNot(contains('上月流水')));
@@ -287,10 +291,10 @@ void main() {
     }
     await openTab(t, 'calendar');
     await waitFor(t, find.byType(CalendarMonthView));
-    final day15 = visibleMonthDay(t, '15');
-    await t.ensureVisible(day15);
+    await Scrollable.ensureVisible(visibleMonthDayElement(t, '15'),
+        duration: Duration.zero);
     await pumpFrames(t, frames: 12);
-    await t.tap(day15);
+    await t.tapAt(visibleMonthDayCenter(t, '15'));
     await waitFor(t, find.byType(BeeCalendarDayHeading));
     expect(t.takeException(), isNull);
     await close(t);
