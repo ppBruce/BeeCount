@@ -57,11 +57,12 @@ class BeeCalendarDayCell extends StatelessWidget {
       this.income,
       this.selected = false,
       this.today = false,
-      this.outside = false});
+      this.outside = false,
+      this.compact = false});
   final String day, semanticLabel;
   final String? expense, income;
   final Color expenseColor, incomeColor;
-  final bool selected, today, outside;
+  final bool selected, today, outside, compact;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context), cs = theme.colorScheme;
@@ -71,14 +72,15 @@ class BeeCalendarDayCell extends StatelessWidget {
         selected: selected,
         child: ExcludeSemantics(
             child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 2),
+                padding: EdgeInsets.symmetric(
+                    horizontal: 1, vertical: compact ? 0 : 2),
                 child: Opacity(
                     opacity: outside ? .35 : 1,
                     child: LayoutBuilder(builder: (context, box) {
                       final side =
                           (32 * MediaQuery.textScalerOf(context).scale(1))
                               .clamp(0.0, box.maxWidth);
-                      return Column(children: [
+                      final children = [
                         Container(
                             width: side,
                             height: side,
@@ -108,7 +110,19 @@ class BeeCalendarDayCell extends StatelessWidget {
                           _amount(expense!, expenseColor),
                         if (!outside && income != null)
                           _amount(income!, incomeColor),
-                      ]);
+                      ];
+                      if (!compact) return Column(children: children);
+                      final width = box.maxWidth.isFinite && box.maxWidth > 0
+                          ? box.maxWidth
+                          : 40.0;
+                      return Center(
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: SizedBox(
+                                  width: width,
+                                  child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: children))));
                     })))));
   }
 

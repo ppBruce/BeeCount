@@ -161,6 +161,10 @@ jobs:
             test/widgets/transfer_switch_draft_test.dart
             test/widgets/ledger_drawer_test.dart
             test/widgets/v4_home_binding_test.dart
+            test/widgets/calendar_period_tabs_test.dart
+            test/widgets/v4_calendar_page_test.dart
+            test/widgets/calendar_month_jump_test.dart
+            test/widgets/v4_calendar_geometry_test.dart
           )
           for f in "${TEST_FILES[@]}"; do
             if [ ! -f "$f" ]; then
@@ -218,7 +222,7 @@ jobs:
           set -euo pipefail
           set -o pipefail
           UPSTREAM_BASE="${FORK_VERSION%%-*}"
-          NOTES="$(printf '基于上游 %s 的 fork 定制版，安装后版本号为 %s（后续修改递增 -2、-3）。\n\n本次包含：每账本独立资产账户、转账账户一键互换、周期账单手动排序、左上角三横线与左缘右滑账本抽屉、收支与转账切换不弹窗并保留金额/备注/时间。\n\nCommit: %s\nFlavor: %s\nAbi: arm64-v8a' "$UPSTREAM_BASE" "$FORK_VERSION" "${{ github.sha }}" "${FLAVOR}")"
+          NOTES="$(printf '基于上游 %s 的 fork 定制版，安装后版本号为 %s（后续修改递增 -2、-3）。\n\n本次包含：每账本独立资产账户、转账账户一键互换、周期账单手动排序、左上角三横线与左缘右滑账本抽屉、收支与转账切换不弹窗并保留金额/备注/时间、日历页改为顶部今天/本周/本月/本年/全部/日历6个标签（默认今天流水不显示历日表，支持左右滑动切换周期，日历行高缩至八成并默认显示当月交易）。\n\nCommit: %s\nFlavor: %s\nAbi: arm64-v8a' "$UPSTREAM_BASE" "$FORK_VERSION" "${{ github.sha }}" "${FLAVOR}")"
           gh release create fork-latest \
             --title "BeeCount ${FORK_VERSION} 定制版" \
             --notes "$NOTES" \

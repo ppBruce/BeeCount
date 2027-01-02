@@ -1,8 +1,10 @@
 part of '../calendar_page.dart';
 
 mixin _CalendarActions on ConsumerState<CalendarPage> {
+  CalendarTab _tab = CalendarTab.today;
   late DateTime _focusedMonth;
   DateTime? _selectedDay;
+  late DateTime _periodAnchor;
 
   // 日历可浏览范围。下界与 WheelDatePicker 默认 minDate 对齐(2000-01-01),
   // 导入了 2020 年前账单的用户也能翻到(#429:此前硬编码 2020-01-01);
@@ -25,13 +27,94 @@ mixin _CalendarActions on ConsumerState<CalendarPage> {
     super.initState();
     final now = DateTime.now();
     _focusedMonth = DateTime(now.year, now.month, 1);
-    _selectedDay = now;
+    _selectedDay = null;
+    _periodAnchor = DateTime(now.year, now.month, now.day);
 
-    // 同步到 Provider
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       ref.read(calendarSelectedMonthProvider.notifier).state = _focusedMonth;
       ref.read(calendarSelectedDateProvider.notifier).state = _selectedDay;
     });
+  }
+
+  void _selectTab(CalendarTab next) {
+    if (_tab == next) return;
+    setState(() => _tab = next);
+  }
+
+  DateTime get _todayOnly {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  ({DateTime start, DateTime end}) get _periodRange {
+    final day = _periodAnchor;
+    switch (_tab) {
+      case CalendarTab.week:
+        final monday =
+            DateTime(day.year, day.month, day.day - (day.weekday - 1));
+        return (start: monday, end: DateTime(monday.year, monday.month, monday.day + 7));
+      case CalendarTab.month:
+        return (
+          start: DateTime(day.year, day.month, 1),
+          end: DateTime(day.year, day.month + 1, 1)
+        );
+      case CalendarTab.year:
+        return (
+          start: DateTime(day.year, 1, 1),
+          end: DateTime(day.year + 1, 1, 1)
+        );
+      case CalendarTab.today:
+      case CalendarTab.all:
+      case CalendarTab.calendar:
+        return (
+          start: day,
+          end: DateTime(day.year, day.month, day.day + 1)
+        );
+    }
+  }
+
+  void _shiftPeriod(int delta) {
+    final d = _periodAnchor;
+    final next = switch (_tab) {
+      CalendarTab.week =>
+        DateTime(d.year, d.month, d.day + 7 * delta),
+      CalendarTab.month =>
+        DateTime(d.year, d.month + delta, d.day > 28 ? 28 : d.day),
+      CalendarTab.year =>
+        DateTime(d.year + delta, d.month, d.day > 28 ? 28 : d.day),
+      _ => DateTime(d.year, d.month, d.day + delta),
+    };
+    setState(() => _periodAnchor = next);
+  }
+
+  void _resetPeriodAnchor() => setState(() => _periodAnchor = _todayOnly);
+
+  void _onPeriodSwipe(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity > 0) {
+      _shiftPeriod(-1);
+    } else if (velocity < 0) {
+      _shiftPeriod(1);
+    }
+  }
+
+  String _periodTitle(BuildContext context) {
+    final locale = Localizations.localeOf(context).toString();
+    final range = _periodRange, start = range.start;
+    switch (_tab) {
+      case CalendarTab.week:
+        final last = range.end.subtract(const Duration(days: 1));
+        return '${DateFormat.Md(locale).format(start)} - ${DateFormat.Md(locale).format(last)}';
+      case CalendarTab.month:
+        return DateFormat.yMMMM(locale).format(start);
+      case CalendarTab.year:
+        return DateFormat.y(locale).format(start);
+      case CalendarTab.today:
+      case CalendarTab.all:
+      case CalendarTab.calendar:
+        return '${DateFormat.yMMMd(locale).format(start)}  ${DateFormat.E(locale).format(start)}';
+    }
   }
 
   void _onDaySelected(DateTime selectedDay, DateTime focusedDay) {
@@ -47,29 +130,15 @@ mixin _CalendarActions on ConsumerState<CalendarPage> {
       return;
     }
     setState(() {
-      _focusedMonth = focusedMonth;
-      // 切换月份时，清空选中日期
+      _focusedMonth = DateTime(focusedMonth.year, focusedMonth.month, 1);
+      // 切换月份时清空选中日，下方回落为当月交易列表
       _selectedDay = null;
     });
-    ref.read(calendarSelectedMonthProvider.notifier).state = focusedMonth;
+    ref.read(calendarSelectedMonthProvider.notifier).state = _focusedMonth;
     ref.read(calendarSelectedDateProvider.notifier).state = null;
   }
 
-  void _jumpToToday() {
-    final now = DateTime.now();
-    setState(() {
-      _focusedMonth = DateTime(now.year, now.month, 1);
-      _selectedDay = now;
-    });
-    ref.read(calendarSelectedMonthProvider.notifier).state = _focusedMonth;
-    ref.read(calendarSelectedDateProvider.notifier).state = _selectedDay;
-  }
-
-  // 点头部「20xx年xx月 ▾」跳转指定年月(#429)。复用全 App 通用的年月滚轮,
-  // 与首页(home_page.dart)、统计页(analytics_page.dart)同一范式。
   Future<void> _showMonthJumpPicker() async {
-    // 上界故意跟随日历的 _calLastDay 而非 DateTime.now():日历本身能横滑到
-    // 未来一年,若选择器卡在今天就会出现「手能滑到、选择器跳不到」的割裂。
     final picked = await showWheelDatePicker(
       context,
       initial: _focusedMonth,
@@ -82,8 +151,6 @@ mixin _CalendarActions on ConsumerState<CalendarPage> {
   }
 
   void _jumpToMonth(DateTime target) {
-    // 选择器已按 min/max 限制返回值,这里只是兜底,防止将来改动边界后越界崩溃。
-    // 钳制同样落到月初 —— _focusedMonth 恒为月初是本页各处共同的前置假设。
     var month = DateTime(target.year, target.month, 1);
     if (month.isBefore(_calFirstDay)) {
       month = DateTime(_calFirstDay.year, _calFirstDay.month, 1);
@@ -95,19 +162,13 @@ mixin _CalendarActions on ConsumerState<CalendarPage> {
 
     setState(() {
       _focusedMonth = month;
-      // 与滑动切月(_onPageChanged)保持同一语义:清空选中日,下方当日列表收起
       _selectedDay = null;
     });
-    // 程序化跳转时 table_calendar 会置 _pageCallbackDisabled(table_calendar_
-    // base.dart:165),onPageChanged 不会回调,两个 provider 必须手动同步
     ref.read(calendarSelectedMonthProvider.notifier).state = month;
     ref.read(calendarSelectedDateProvider.notifier).state = null;
   }
 
   Future<void> _addTransactionForSelectedDate() async {
-    // 优先使用当前选中日期，未选中时回退到今天。
-    // 把时间锁到中午,避开 UTC 边界导致跨日的问题(交易列表按日期分组,
-    // 凌晨 00:00 在某些时区可能被算作前一天)。
     final base = _selectedDay ?? DateTime.now();
     final initialDate = DateTime(base.year, base.month, base.day, 12, 0, 0);
 
@@ -122,8 +183,6 @@ mixin _CalendarActions on ConsumerState<CalendarPage> {
       ),
     );
 
-    // 编辑器关闭后,主动刷新日历的统计与当日交易列表
-    // (FutureProvider 不会因 Drift 写入自动重算)
     if (mounted) {
       ref.read(calendarRefreshProvider.notifier).state++;
     }

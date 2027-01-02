@@ -29,7 +29,8 @@ class CalendarMonthView extends StatelessWidget {
       this.incomeColor,
       this.expenseColor,
       this.incomeLabel = '+',
-      this.expenseLabel = '-'});
+      this.expenseLabel = '-',
+      this.rowHeightFactor = 1.0});
   final DateTime focusedMonth, firstDay, lastDay;
   final DateTime? selectedDay;
   final Map<String, (double, double)> totals;
@@ -38,6 +39,7 @@ class CalendarMonthView extends StatelessWidget {
   final VoidCallback onMonth;
   final Color? incomeColor, expenseColor;
   final String incomeLabel, expenseLabel;
+  final double rowHeightFactor;
   @override
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context).toString();
@@ -57,6 +59,7 @@ class CalendarMonthView extends StatelessWidget {
           expense: expense > 0 ? calendarCompactAmount(expense, '-') : null,
           income: income > 0 ? calendarCompactAmount(income, '+') : null,
           selected: isSameDay(day, selectedDay),
+          compact: rowHeightFactor < 1,
           today: isSameDay(day, DateTime.now()),
           outside: outside);
     }
@@ -89,8 +92,11 @@ class CalendarMonthView extends StatelessWidget {
               selectedDayPredicate: (day) => isSameDay(day, selectedDay),
               onDaySelected: onSelect,
               onPageChanged: onPage,
-              rowHeight: 64 * scaler.scale(1).clamp(1, 2),
-              daysOfWeekHeight: 30 + (scaler.scale(12) - 12).clamp(0, 12),
+              rowHeight:
+                  64 * rowHeightFactor * scaler.scale(1).clamp(1, 2),
+              daysOfWeekHeight:
+                  (30 + (scaler.scale(12) - 12).clamp(0, 12)) *
+                      rowHeightFactor,
               daysOfWeekStyle: DaysOfWeekStyle(
                   weekdayStyle: TextStyle(
                       fontSize: 12, color: Theme.of(context).hintColor),

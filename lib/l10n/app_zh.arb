@@ -3089,6 +3089,7 @@
   "quickActionAiChat": "AI 小助手",
   "calendarTitle": "日历",
   "calendarToday": "今天",
+  "calendarWeek": "本周",
   "calendarNoTransactions": "当天无交易",
   "calendarAddTransaction": "在该日记账",
   "calendarAddTransactionTooltip": "添加该日记账",

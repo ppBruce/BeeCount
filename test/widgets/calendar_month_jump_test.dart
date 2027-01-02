@@ -105,10 +105,16 @@ void main() {
     return tester.widgetList(finder).single as TableCalendar;
   }
 
-  testWidgets('点头部月份标题 → 弹出年月滚轮选择器', (tester) async {
-    useTallPhoneViewport(tester);
+  Future<void> openCalendarTab(WidgetTester tester) async {
     await tester.pumpWidget(host());
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('calendar-tab-calendar')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('点头部月份标题 → 弹出年月滚轮选择器', (tester) async {
+    useTallPhoneViewport(tester);
+    await openCalendarTab(tester);
 
     expect(find.text(monthTitle(thisMonth())), findsOneWidget);
 
@@ -122,8 +128,7 @@ void main() {
 
   testWidgets('日历下界放宽到 2000-01-01,选择器 min/max 与日历边界同一份', (tester) async {
     useTallPhoneViewport(tester);
-    await tester.pumpWidget(host());
-    await tester.pumpAndSettle();
+    await openCalendarTab(tester);
 
     final cal = calendarOf(tester);
     expect(cal.firstDay, sameCalendarDay(DateTime(2000, 1, 1)));
@@ -139,10 +144,14 @@ void main() {
 
   testWidgets('滚轮选到 2000-01 → 日历跳过去,并清空选中日收起当日列表', (tester) async {
     useTallPhoneViewport(tester);
-    await tester.pumpWidget(host());
-    await tester.pumpAndSettle();
+    await openCalendarTab(tester);
 
-    // initState 默认选中今天 → 下方当日交易列表(含「在该日记账」按钮)可见
+    // 默认未选中日时下方显示当月交易列表；选中 15 号后展示当日列表
+    expect(find.text('在该日记账'), findsNothing);
+    await tester.tap(find.descendant(
+        of: find.byWidgetPredicate((w) => w is TableCalendar),
+        matching: find.text('15')));
+    await tester.pumpAndSettle();
     expect(find.text('在该日记账'), findsOneWidget);
 
     await tester.tap(find.text(monthTitle(thisMonth())));
@@ -161,7 +170,7 @@ void main() {
 
     // 改造前 firstDay 硬编码 2020-01-01,跳到 2000-01 会直接踩 assert
     expect(find.text(monthTitle(DateTime(2000, 1, 1))), findsOneWidget);
-    // 与滑动切月一致:选中日清空 → 当日列表整块收起
+    // 与滑动切月一致:选中日清空 → 当日列表收起,回落为当月交易
     expect(find.text('在该日记账'), findsNothing);
   });
 }

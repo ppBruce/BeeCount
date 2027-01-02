@@ -2557,6 +2557,7 @@
     "widgetNoAccounts": "暫無帳戶",
     "calendarTitle": "日曆",
     "calendarToday": "今天",
+    "calendarWeek": "本週",
     "calendarNoTransactions": "當天無交易",
     "calendarAddTransaction": "在該日記帳",
     "calendarAddTransactionTooltip": "新增該日記帳",

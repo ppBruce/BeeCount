@@ -84,7 +84,7 @@ void main() {
   }
 
   Future<void> open(WidgetTester t,
-      {bool narrow = false, Finder? target}) async {
+      {bool narrow = false, bool calendarTab = true, Finder? target}) async {
     t.view.physicalSize = narrow ? const Size(320, 568) : const Size(398, 1100);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
@@ -102,7 +102,14 @@ void main() {
                     .copyWith(textScaler: TextScaler.linear(narrow ? 1.4 : 1)),
                 child: child!),
             home: const CalendarPage())));
-    await ready(t, target ?? find.byType(CalendarMonthView));
+    if (calendarTab) {
+      await ready(t, find.byKey(const ValueKey('calendar-tab-calendar')));
+      await t.tap(find.byKey(const ValueKey('calendar-tab-calendar')));
+      await ready(t, target ?? find.byType(CalendarMonthView));
+    } else {
+      await ready(
+          t, target ?? find.byKey(const ValueKey('calendar-period-label')));
+    }
   }
 
   Future<void> close(WidgetTester t) async {
@@ -112,7 +119,10 @@ void main() {
 
   Finder calendar() => find.byWidgetPredicate((w) => w is TableCalendar);
   Future<void> select15(WidgetTester t) async {
-    await t.tap(find.descendant(of: calendar(), matching: find.text('15')));
+    final day15 = find.descendant(of: calendar(), matching: find.text('15'));
+    await t.ensureVisible(day15);
+    await t.pumpAndSettle();
+    await t.tap(day15);
     await ready(
         t,
         find.byWidgetPredicate(
@@ -233,7 +243,7 @@ void main() {
     expect(t.takeException(), isNull);
     await close(t);
   });
-  testWidgets('左右切月清除选中、今天恢复月份与日期，不改交易', (t) async {
+  testWidgets('左右切月清除选中并显示新月流水，切今天tab显示今天流水不改交易', (t) async {
     await open(t);
     await select15(t);
     final next = DateTime(month.year, month.month + 1);
@@ -241,11 +251,16 @@ void main() {
     await t.pumpAndSettle();
     expect(c.read(calendarSelectedDateProvider), isNull);
     expect(find.byType(BeeCalendarDayHeading), findsNothing);
+    expect(
+        find.descendant(
+            of: find.byType(BeeCalendarMonthHeading),
+            matching: find.text(DateFormat.yMMMM('zh').format(next))),
+        findsOneWidget);
     expect(find.text(DateFormat.yMMMM('zh').format(next)), findsOneWidget);
-    await t.tap(find.text('今天'));
-    await t.pumpAndSettle();
-    final selected = c.read(calendarSelectedDateProvider)!;
-    expect(calendarDateKey(selected), calendarDateKey(now));
+    await t.tap(find.byKey(const ValueKey('calendar-tab-today')));
+    await ready(t, find.byKey(const ValueKey('calendar-period-label')));
+    expect(find.byType(CalendarMonthView), findsNothing);
+    expect(c.read(calendarSelectedDateProvider), isNull);
     expect(
         await db
             .customSelect('SELECT count(*) AS n FROM transactions')

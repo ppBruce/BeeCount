@@ -3407,6 +3407,7 @@
   "quickActionAiChat": "AI Assistant",
   "calendarTitle": "Calendar",
   "calendarToday": "Today",
+  "calendarWeek": "Week",
   "calendarNoTransactions": "No transactions",
   "calendarAddTransaction": "Add entry on this day",
   "calendarAddTransactionTooltip": "Add a record on the selected day",
