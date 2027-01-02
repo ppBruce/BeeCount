@@ -130,33 +130,36 @@ void main() {
   }
 
   Finder calendar() => find.byWidgetPredicate((w) => w is TableCalendar);
+  Finder visibleMonthDay(WidgetTester t, String dayText) {
+    final table = calendar();
+    final pageView = find
+        .descendant(of: table, matching: find.byType(PageView))
+        .evaluate()
+        .first
+        .renderObject! as RenderBox;
+    final topLeft = pageView.localToGlobal(Offset.zero);
+    final pvRect = topLeft & pageView.size;
+    final matches = find
+        .descendant(of: table, matching: find.text(dayText))
+        .evaluate()
+        .where((e) {
+          final r = e.renderObject! as RenderBox;
+          return pvRect.contains(r.localToGlobal(r.size.center(Offset.zero)));
+        })
+        .toList();
+    expect(matches, hasLength(1));
+    return find.byWidget(matches.first.widget);
+  }
+
   Future<void> select15(WidgetTester t) async {
-    final day15 = find.descendant(of: calendar(), matching: find.text('15'));
+    final day15 = visibleMonthDay(t, '15');
     await t.ensureVisible(day15);
     await pumpFrames(t, frames: 12);
     await t.tap(day15);
-    final target = find.byWidgetPredicate(
-        (w) => w is TransactionListItem && w.title == '外币午餐');
-    for (var i = 0; i < 20; i++) {
-      await pumpFrames(t, frames: 3);
-      if (target.evaluate().isNotEmpty) {
-        await t.pump(const Duration(milliseconds: 400));
-        return;
-      }
-    }
-    final sel = c.read(calendarSelectedDateProvider);
-    final err = t.takeException();
-    final texts = find
-        .byType(Text)
-        .evaluate()
-        .map((e) => (e.widget as Text).data ?? '')
-        .where((s) => s.isNotEmpty)
-        .take(60)
-        .toList();
-    debugPrint('SELECT15_DEBUG sel=$sel '
-        'heading=${find.byType(BeeCalendarDayHeading).evaluate().length} '
-        'err=$err texts=$texts');
-    await ready(t, target);
+    await ready(
+        t,
+        find.byWidgetPredicate(
+            (w) => w is TransactionListItem && w.title == '外币午餐'));
   }
 
   test('真实SQLite：日历收支沿用native快照、排除收支，转账不参与且排除预算仍计入', () async {
