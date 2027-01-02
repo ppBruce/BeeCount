@@ -135,10 +135,28 @@ void main() {
     await t.ensureVisible(day15);
     await pumpFrames(t, frames: 12);
     await t.tap(day15);
-    await ready(
-        t,
-        find.byWidgetPredicate(
-            (w) => w is TransactionListItem && w.title == '外币午餐'));
+    final target = find.byWidgetPredicate(
+        (w) => w is TransactionListItem && w.title == '外币午餐');
+    for (var i = 0; i < 20; i++) {
+      await pumpFrames(t, frames: 3);
+      if (target.evaluate().isNotEmpty) {
+        await t.pump(const Duration(milliseconds: 400));
+        return;
+      }
+    }
+    final sel = c.read(calendarSelectedDateProvider);
+    final err = t.takeException();
+    final texts = find
+        .byType(Text)
+        .evaluate()
+        .map((e) => (e.widget as Text).data ?? '')
+        .where((s) => s.isNotEmpty)
+        .take(60)
+        .toList();
+    debugPrint('SELECT15_DEBUG sel=$sel '
+        'heading=${find.byType(BeeCalendarDayHeading).evaluate().length} '
+        'err=$err texts=$texts');
+    await ready(t, target);
   }
 
   test('真实SQLite：日历收支沿用native快照、排除收支，转账不参与且排除预算仍计入', () async {
