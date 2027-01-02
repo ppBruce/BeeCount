@@ -291,11 +291,14 @@ void main() {
     }
     await openTab(t, 'calendar');
     await waitFor(t, find.byType(CalendarMonthView));
-    await Scrollable.ensureVisible(visibleMonthDayElement(t, '15'),
-        duration: Duration.zero);
-    await pumpFrames(t, frames: 12);
+    await pumpFrames(t, frames: 8);
     await t.tapAt(visibleMonthDayCenter(t, '15'));
     await waitFor(t, find.byType(BeeCalendarDayHeading));
+    final sel = c.read(calendarSelectedDateProvider);
+    expect(sel, isNotNull);
+    expect(sel!.year, now.year);
+    expect(sel.month, now.month);
+    expect(sel.day, 15);
     expect(t.takeException(), isNull);
     await close(t);
   });

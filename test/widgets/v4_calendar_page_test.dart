@@ -157,9 +157,7 @@ void main() {
   }
 
   Future<void> select15(WidgetTester t) async {
-    await Scrollable.ensureVisible(visibleMonthDayElement(t, '15'),
-        duration: Duration.zero);
-    await pumpFrames(t, frames: 12);
+    await pumpFrames(t, frames: 8);
     await t.tapAt(visibleMonthDayCenter(t, '15'));
     await ready(
         t,
