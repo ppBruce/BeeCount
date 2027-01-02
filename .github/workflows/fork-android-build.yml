@@ -23,7 +23,7 @@ permissions:
 
 concurrency:
   group: fork-android-build-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   FLUTTER_VERSION: "3.27.3"
@@ -128,10 +128,16 @@ jobs:
           grep "^version:" pubspec.yaml
 
       - name: Run targeted tests
+        timeout-minutes: 22
         run: |
           set -euo pipefail
-          set -o pipefail
-          TEST_FILES=(
+          CALENDAR_TESTS=(
+            test/widgets/calendar_period_tabs_test.dart
+            test/widgets/v4_calendar_page_test.dart
+            test/widgets/calendar_month_jump_test.dart
+            test/widgets/v4_calendar_geometry_test.dart
+          )
+          OTHER_TESTS=(
             test/data/database_query_indexes_test.dart
             test/data/migration_v30_test.dart
             test/data/migration_v41_accounts_test.dart
@@ -161,18 +167,15 @@ jobs:
             test/widgets/transfer_switch_draft_test.dart
             test/widgets/ledger_drawer_test.dart
             test/widgets/v4_home_binding_test.dart
-            test/widgets/calendar_period_tabs_test.dart
-            test/widgets/v4_calendar_page_test.dart
-            test/widgets/calendar_month_jump_test.dart
-            test/widgets/v4_calendar_geometry_test.dart
           )
-          for f in "${TEST_FILES[@]}"; do
+          for f in "${CALENDAR_TESTS[@]}" "${OTHER_TESTS[@]}"; do
             if [ ! -f "$f" ]; then
               echo "Missing test file: $f" >&2
               exit 1
             fi
           done
-          flutter test --no-pub --concurrency=2 "${TEST_FILES[@]}" 2>&1 | tee test-targeted.log
+          timeout -k 30s 360s flutter test --no-pub --concurrency=2 --fail-fast --timeout=60s "${CALENDAR_TESTS[@]}" 2>&1 | tee test-targeted.log
+          timeout -k 30s 900s flutter test --no-pub --concurrency=2 "${OTHER_TESTS[@]}" 2>&1 | tee -a test-targeted.log
 
       - name: Build APK (release, arm64-v8a)
         run: |

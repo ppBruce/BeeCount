@@ -32,6 +32,9 @@ void main() {
       .map((w) => w.title)
       .toSet();
 
+  Finder rowWithTitle(String title) => find.byWidgetPredicate(
+      (w) => w is TransactionListItem && w.title == title);
+
   Future<void> insertTx(String note, DateTime at, double amount,
           {String type = 'expense'}) =>
       db.customStatement(
@@ -79,17 +82,42 @@ void main() {
     await db.close();
   });
 
-  Future<void> ready(WidgetTester t, Finder finder) async {
-    for (var i = 0; i < 80; i++) {
-      await t.pump(const Duration(milliseconds: 30));
+  Future<void> pumpFrames(WidgetTester t,
+      {int frames = 20,
+      Duration step = const Duration(milliseconds: 50)}) async {
+    for (var i = 0; i < frames; i++) {
+      await t.pump(step);
+      if (i % 3 == 2) {
+        await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)));
+      }
+    }
+  }
+
+  Future<void> waitFor(WidgetTester t, Finder finder) async {
+    for (var i = 0; i < 60; i++) {
+      await t.pump(const Duration(milliseconds: 50));
       if (finder.evaluate().isNotEmpty) {
-        await t.pump(const Duration(milliseconds: 200));
+        await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await pumpFrames(t, frames: 8);
         return;
       }
       await t.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)));
     }
     expect(finder, findsWidgets);
+  }
+
+  Future<void> expectRows(WidgetTester t, List<String> present,
+      List<String> absent) async {
+    for (final title in present) {
+      await waitFor(t, rowWithTitle(title));
+    }
+    await pumpFrames(t, frames: 6);
+    for (final title in absent) {
+      expect(rowWithTitle(title), findsNothing);
+    }
   }
 
   Future<void> pumpPage(WidgetTester t,
@@ -111,8 +139,8 @@ void main() {
                     textScaler: TextScaler.linear(narrow ? 1.4 : 1)),
                 child: child!),
             home: const CalendarPage())));
-    await ready(t, find.byKey(const ValueKey('calendar-tab-calendar')));
-    await ready(t, find.byType(TransactionListItem));
+    await waitFor(t, find.byKey(const ValueKey('calendar-tab-calendar')));
+    await waitFor(t, find.byType(TransactionListItem));
   }
 
   Future<void> close(WidgetTester t) async {
@@ -122,19 +150,12 @@ void main() {
 
   Future<void> openTab(WidgetTester t, String name) async {
     await t.tap(find.byKey(ValueKey('calendar-tab-$name')));
-    await t.pumpAndSettle();
-    await t.pump(const Duration(milliseconds: 100));
-    for (var i = 0; i < 20; i++) {
-      await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await t.pump(const Duration(milliseconds: 50));
-    }
+    await pumpFrames(t, frames: 16);
   }
 
   testWidgets('默认不显示历日表且无左上角日历标题，6个顶部tab与今天流水直接展示', (t) async {
     await pumpPage(t);
-    final calPredicate = find.byWidgetPredicate((w) => w is TableCalendar);
-    expect(calPredicate, findsNothing);
+    expect(find.byType(TableCalendar), findsNothing);
     expect(find.byType(CalendarMonthView), findsNothing);
     expect(find.text('日历'), findsOneWidget);
     expect(find.text('今天'), findsOneWidget);
@@ -152,79 +173,37 @@ void main() {
   testWidgets('今天/本周/本月/本年时段范围正确并支持左右滑动或按钮切换周期', (t) async {
     await pumpPage(t);
 
-    await t.drag(find.byKey(const ValueKey('calendar-period-swipe')),
-        const Offset(-260, 0));
-    await t.pumpAndSettle();
-    for (var i = 0; i < 20; i++) {
-      await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await t.pump(const Duration(milliseconds: 30));
-    }
-    expect(visibleTitles(t), contains('明天流水'));
-    expect(visibleTitles(t), isNot(contains('今天早餐')));
+    await t.fling(find.byKey(const ValueKey('calendar-period-swipe')),
+        const Offset(-200, 0), 1200);
+    await expectRows(t, ['明天流水'], ['今天早餐']);
     await t.tap(find.byKey(const ValueKey('calendar-period-prev')));
-    await t.pumpAndSettle();
-    for (var i = 0; i < 20; i++) {
-      await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await t.pump(const Duration(milliseconds: 30));
-    }
-    expect(visibleTitles(t), contains('今天早餐'));
-    expect(visibleTitles(t), isNot(contains('明天流水')));
+    await expectRows(t, ['今天早餐'], ['明天流水']);
 
     await openTab(t, 'week');
-    expect(visibleTitles(t), contains('本周内流水'));
-    expect(visibleTitles(t), isNot(contains('上周日流水')));
+    await expectRows(t, ['本周内流水'], ['上周日流水']);
 
-    await t.drag(find.byKey(const ValueKey('calendar-period-swipe')),
-        const Offset(-260, 0));
-    await t.pumpAndSettle();
-    await ready(t, find.byType(TransactionListItem));
-    expect(visibleTitles(t), contains('下周流水'));
-    expect(visibleTitles(t), isNot(contains('本周内流水')));
-
-    for (var i = 0; i < 2; i++) {
-      await t.drag(find.byKey(const ValueKey('calendar-period-swipe')),
-          const Offset(260, 0));
-      await t.pumpAndSettle();
-      for (var j = 0; j < 20; j++) {
-        await t.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 10)));
-        await t.pump(const Duration(milliseconds: 30));
-      }
-    }
-    expect(visibleTitles(t), contains('上周日流水'));
-    expect(visibleTitles(t), isNot(contains('本周内流水')));
+    await t.fling(find.byKey(const ValueKey('calendar-period-swipe')),
+        const Offset(-200, 0), 1200);
+    await expectRows(t, ['下周流水'], ['本周内流水']);
+    await t.fling(find.byKey(const ValueKey('calendar-period-swipe')),
+        const Offset(200, 0), 1200);
+    await pumpFrames(t, frames: 8);
+    await t.fling(find.byKey(const ValueKey('calendar-period-swipe')),
+        const Offset(200, 0), 1200);
+    await expectRows(t, ['上周日流水'], ['本周内流水', '下周流水']);
 
     await openTab(t, 'month');
-    expect(visibleTitles(t), contains('今天早餐'));
-    expect(visibleTitles(t), isNot(contains('上月流水')));
+    await expectRows(t, ['今天早餐'], ['上月流水']);
     await t.tap(find.byKey(const ValueKey('calendar-period-next')));
-    await t.pumpAndSettle();
-    for (var i = 0; i < 20; i++) {
-      await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await t.pump(const Duration(milliseconds: 30));
-    }
-    expect(visibleTitles(t), contains('下月流水'));
-    expect(visibleTitles(t), isNot(contains('今天早餐')));
+    await expectRows(t, ['下月流水'], ['今天早餐']);
 
     await openTab(t, 'year');
-    expect(visibleTitles(t), contains('今天早餐'));
-    expect(visibleTitles(t), isNot(contains('去年流水')));
-    expect(visibleTitles(t), isNot(contains('明年流水')));
+    await expectRows(t, ['今天早餐'], ['去年流水', '明年流水']);
     await t.tap(find.byKey(const ValueKey('calendar-period-prev')));
-    await t.pumpAndSettle();
-    for (var i = 0; i < 20; i++) {
-      await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await t.pump(const Duration(milliseconds: 30));
-    }
-    expect(visibleTitles(t), contains('去年流水'));
-    expect(visibleTitles(t), isNot(contains('今天早餐')));
+    await expectRows(t, ['去年流水'], ['今天早餐']);
 
     await openTab(t, 'all');
-    expect(visibleTitles(t), contains('今天早餐'));
+    await expectRows(t, ['明年流水'], []);
     final allRows = await c.read(transactionsInRangeProvider(
             (ledgerId: 1, start: null, end: null))
         .future);
@@ -235,23 +214,21 @@ void main() {
 
   testWidgets('今天tab点击流水进入编辑器且日历tab压缩20%并默认显示当月交易', (t) async {
     await pumpPage(t);
-    final todayRow = find.byWidgetPredicate(
-        (w) => w is TransactionListItem && w.title == '今天早餐');
-    await t.tap(todayRow);
-    await t.pumpAndSettle();
+    await t.tap(rowWithTitle('今天早餐'));
+    await waitFor(t, find.byType(TransactionEditorPage));
     expect(find.byType(TransactionEditorPage), findsOneWidget);
     Navigator.of(t.element(find.byType(TransactionEditorPage))).pop();
-    await t.pumpAndSettle();
+    await pumpFrames(t, frames: 24);
+    await waitFor(t, rowWithTitle('今天早餐'));
 
     await openTab(t, 'calendar');
-    await ready(t, find.byType(CalendarMonthView));
+    await waitFor(t, find.byType(CalendarMonthView));
     expect(c.read(calendarSelectedDateProvider), isNull);
     expect(find.byType(BeeCalendarDayHeading), findsNothing);
-    expect(visibleTitles(t), contains('今天早餐'));
-    expect(visibleTitles(t), isNot(contains('上月流水')));
+    await expectRows(t, ['今天早餐'], ['上月流水']);
 
-    final table = t.widget<TableCalendar>(find.byWidgetPredicate(
-        (w) => w is TableCalendar));
+    final table = t.widget<TableCalendar>(
+        find.byWidgetPredicate((w) => w is TableCalendar));
     expect(table.rowHeight, closeTo(64 * 0.8, 0.001));
     expect(table.daysOfWeekHeight, closeTo(30 * 0.8, 0.001));
     expect(t.takeException(), isNull);
@@ -260,24 +237,16 @@ void main() {
         of: find.byWidgetPredicate((w) => w is TableCalendar),
         matching: find.text('15'));
     await t.tap(day15);
-    await t.pumpAndSettle();
-    await ready(t, find.byType(BeeCalendarDayHeading));
+    await waitFor(t, find.byType(BeeCalendarDayHeading));
     expect(visibleTitles(t), containsAll(['月中支出', '月中收入']));
     expect(visibleTitles(t), isNot(contains('上月流水')));
     expect(t.takeException(), isNull);
 
     final nextMonth = DateTime(now.year, now.month + 1, 1);
     await t.tap(find.byTooltip(DateFormat.yMMMM('zh').format(nextMonth)));
-    await t.pumpAndSettle();
-    for (var i = 0; i < 20; i++) {
-      await t.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await t.pump(const Duration(milliseconds: 30));
-    }
+    await expectRows(t, ['下月流水'], ['今天早餐']);
     expect(find.byType(BeeCalendarDayHeading), findsNothing);
     expect(c.read(calendarSelectedDateProvider), isNull);
-    expect(visibleTitles(t), contains('下月流水'));
-    expect(visibleTitles(t), isNot(contains('今天早餐')));
     expect(t.takeException(), isNull);
     await close(t);
   });
@@ -289,17 +258,18 @@ void main() {
     }
     for (final name in ['week', 'month', 'year', 'all', 'calendar', 'today']) {
       await openTab(t, name);
+      await pumpFrames(t, frames: 16);
       expect(t.takeException(), isNull, reason: 'tab $name overflow');
     }
     await openTab(t, 'calendar');
-    await ready(t, find.byType(CalendarMonthView));
+    await waitFor(t, find.byType(CalendarMonthView));
     final day15 = find.descendant(
         of: find.byWidgetPredicate((w) => w is TableCalendar),
         matching: find.text('15'));
     await t.ensureVisible(day15);
-    await t.pumpAndSettle();
+    await pumpFrames(t, frames: 12);
     await t.tap(day15);
-    await ready(t, find.byType(BeeCalendarDayHeading));
+    await waitFor(t, find.byType(BeeCalendarDayHeading));
     expect(t.takeException(), isNull);
     await close(t);
   });

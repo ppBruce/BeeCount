@@ -70,6 +70,18 @@ void main() {
     c.dispose();
     await db.close();
   });
+  Future<void> pumpFrames(WidgetTester t,
+      {int frames = 20,
+      Duration step = const Duration(milliseconds: 50)}) async {
+    for (var i = 0; i < frames; i++) {
+      await t.pump(step);
+      if (i % 3 == 2) {
+        await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)));
+      }
+    }
+  }
+
   Future<void> ready(WidgetTester t, Finder finder) async {
     for (var i = 0; i < 80; i++) {
       await t.pump(const Duration(milliseconds: 30));
@@ -121,7 +133,7 @@ void main() {
   Future<void> select15(WidgetTester t) async {
     final day15 = find.descendant(of: calendar(), matching: find.text('15'));
     await t.ensureVisible(day15);
-    await t.pumpAndSettle();
+    await pumpFrames(t, frames: 12);
     await t.tap(day15);
     await ready(
         t,
@@ -223,7 +235,7 @@ void main() {
               .first;
       await t.ensureVisible(target);
       await t.tap(target);
-      await t.pumpAndSettle();
+      await ready(t, find.byType(TransactionEditorPage));
       final editor =
           t.widget<TransactionEditorPage>(find.byType(TransactionEditorPage));
       expect(editor.editingTransactionId, 1);
@@ -231,7 +243,7 @@ void main() {
       expect(editor.initialCurrencyCode, 'USD');
       expect(editor.initialNativeAmount, 85.2);
       Navigator.of(t.element(find.byType(TransactionEditorPage))).pop();
-      await t.pumpAndSettle();
+      await pumpFrames(t, frames: 24);
       await ready(t, row);
     }
     expect(
@@ -248,7 +260,7 @@ void main() {
     await select15(t);
     final next = DateTime(month.year, month.month + 1);
     await t.tap(find.byTooltip(DateFormat.yMMMM('zh').format(next)));
-    await t.pumpAndSettle();
+    await pumpFrames(t, frames: 36);
     expect(c.read(calendarSelectedDateProvider), isNull);
     expect(find.byType(BeeCalendarDayHeading), findsNothing);
     expect(
@@ -274,7 +286,7 @@ void main() {
     await open(t);
     await select15(t);
     await t.drag(calendar(), const Offset(-300, 0));
-    await t.pumpAndSettle();
+    await pumpFrames(t, frames: 50);
     expect(c.read(calendarSelectedDateProvider), isNull);
     expect(c.read(calendarSelectedMonthProvider).month,
         DateTime(month.year, month.month + 1).month);
@@ -287,14 +299,14 @@ void main() {
     await select15(t);
     await t.ensureVisible(find.text('在该日记账'));
     await t.tap(find.text('在该日记账'));
-    await t.pumpAndSettle();
+    await ready(t, find.byType(TransactionEditorPage));
     final editor =
         t.widget<TransactionEditorPage>(find.byType(TransactionEditorPage));
     expect(editor.initialDate, day.add(const Duration(hours: 12)));
     expect(editor.initialKind, 'expense');
     expect(editor.quickAdd, true);
     Navigator.of(t.element(find.byType(TransactionEditorPage))).pop();
-    await t.pumpAndSettle();
+    await pumpFrames(t, frames: 24);
     await ready(t, find.byType(CalendarMonthView));
     expect(
         await db
@@ -316,7 +328,7 @@ void main() {
     await t.pump();
     expect(find.byType(CalendarMonthView), findsOneWidget);
     repo.gate!.complete();
-    await t.pumpAndSettle();
+    await pumpFrames(t, frames: 24);
     expect(t.takeException(), isNull);
     await close(t);
   });
@@ -324,12 +336,12 @@ void main() {
     await open(t, narrow: true);
     await select15(t);
     await t.ensureVisible(find.byType(BeeCalendarDayHeading));
-    await t.pumpAndSettle();
+    await pumpFrames(t, frames: 20);
     expect(t.takeException(), isNull);
     expect(find.byType(BeeCalendarDayHeading), findsOneWidget);
     await t.ensureVisible(find.byWidgetPredicate(
         (w) => w is TransactionListItem && w.title == '外币午餐'));
-    await t.pumpAndSettle();
+    await pumpFrames(t, frames: 20);
     expect(t.takeException(), isNull);
     await close(t);
   });

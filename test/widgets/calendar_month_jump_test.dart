@@ -20,6 +20,7 @@ import 'package:beecount/data/db.dart';
 import 'package:beecount/data/repositories/local/local_repository.dart';
 import 'package:beecount/l10n/app_localizations.dart';
 import 'package:beecount/pages/calendar/calendar_page.dart';
+import 'package:beecount/pages/calendar/widgets/calendar_month_view.dart';
 import 'package:beecount/providers/database_providers.dart';
 import 'package:beecount/pages/shared/pickers/wheel_date_picker.dart';
 
@@ -64,6 +65,7 @@ void main() {
   Widget host() {
     return ProviderScope(
       overrides: [
+        databaseProvider.overrideWithValue(db),
         repositoryProvider.overrideWithValue(repo),
         currentLedgerProvider
             .overrideWith((ref) => Stream<Ledger?>.value(cnyLedger())),
@@ -105,11 +107,44 @@ void main() {
     return tester.widgetList(finder).single as TableCalendar;
   }
 
+  Future<void> pumpFrames(WidgetTester tester,
+      {int frames = 20,
+      Duration step = const Duration(milliseconds: 50)}) async {
+    for (var i = 0; i < frames; i++) {
+      await tester.pump(step);
+      if (i % 3 == 2) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)));
+      }
+    }
+  }
+
+  Future<void> ready(WidgetTester tester, Finder finder) async {
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      if (finder.evaluate().isNotEmpty) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await pumpFrames(tester, frames: 8);
+        return;
+      }
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+    }
+    expect(finder, findsWidgets);
+  }
+
   Future<void> openCalendarTab(WidgetTester tester) async {
     await tester.pumpWidget(host());
-    await tester.pumpAndSettle();
+    await ready(tester, find.byKey(const ValueKey('calendar-tab-calendar')));
     await tester.tap(find.byKey(const ValueKey('calendar-tab-calendar')));
-    await tester.pumpAndSettle();
+    await ready(tester, find.text(monthTitle(thisMonth())));
+    await ready(tester, find.byType(CalendarMonthView));
+  }
+
+  Future<void> closeCalendar(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 2));
   }
 
   testWidgets('点头部月份标题 → 弹出年月滚轮选择器', (tester) async {
@@ -119,11 +154,12 @@ void main() {
     expect(find.text(monthTitle(thisMonth())), findsOneWidget);
 
     await tester.tap(find.text(monthTitle(thisMonth())));
-    await tester.pumpAndSettle();
+    await ready(tester, find.byType(WheelDatePicker));
 
     expect(find.byType(WheelDatePicker), findsOneWidget);
     final picker = tester.widget<WheelDatePicker>(find.byType(WheelDatePicker));
     expect(picker.mode, WheelDatePickerMode.ym);
+    await closeCalendar(tester);
   });
 
   testWidgets('日历下界放宽到 2000-01-01,选择器 min/max 与日历边界同一份', (tester) async {
@@ -134,12 +170,13 @@ void main() {
     expect(cal.firstDay, sameCalendarDay(DateTime(2000, 1, 1)));
 
     await tester.tap(find.text(monthTitle(thisMonth())));
-    await tester.pumpAndSettle();
+    await ready(tester, find.byType(WheelDatePicker));
 
     final picker = tester.widget<WheelDatePicker>(find.byType(WheelDatePicker));
     // 绑同一份边界:选择器能选到的 == 日历能显示的,结构上不可能越界触发 assert
     expect(picker.minDate, sameCalendarDay(cal.firstDay));
     expect(picker.maxDate, sameCalendarDay(cal.lastDay));
+    await closeCalendar(tester);
   });
 
   testWidgets('滚轮选到 2000-01 → 日历跳过去,并清空选中日收起当日列表', (tester) async {
@@ -151,26 +188,31 @@ void main() {
     await tester.tap(find.descendant(
         of: find.byWidgetPredicate((w) => w is TableCalendar),
         matching: find.text('15')));
-    await tester.pumpAndSettle();
+    await ready(tester, find.text('在该日记账'));
     expect(find.text('在该日记账'), findsOneWidget);
 
     await tester.tap(find.text(monthTitle(thisMonth())));
-    await tester.pumpAndSettle();
+    await ready(tester, find.byType(WheelDatePicker));
 
     // 年、月两个滚轮各向下猛拖:越界被 FixedExtentScrollPhysics 钳到首项,
     // 确定性地落在 年=2000(下界) / 月=1
     final wheels = find.byType(CupertinoPicker);
     await tester.drag(wheels.at(0), const Offset(0, 6000));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester,
+        frames: 30, step: const Duration(milliseconds: 100));
     await tester.drag(wheels.at(1), const Offset(0, 6000));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester,
+        frames: 30, step: const Duration(milliseconds: 100));
 
     await tester.tap(find.text('确定'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester,
+        frames: 30, step: const Duration(milliseconds: 100));
+    await ready(tester, find.text(monthTitle(DateTime(2000, 1, 1))));
 
     // 改造前 firstDay 硬编码 2020-01-01,跳到 2000-01 会直接踩 assert
     expect(find.text(monthTitle(DateTime(2000, 1, 1))), findsOneWidget);
     // 与滑动切月一致:选中日清空 → 当日列表收起,回落为当月交易
     expect(find.text('在该日记账'), findsNothing);
+    await closeCalendar(tester);
   });
 }

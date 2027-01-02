@@ -91,10 +91,11 @@ mixin _CalendarActions on ConsumerState<CalendarPage> {
   void _resetPeriodAnchor() => setState(() => _periodAnchor = _todayOnly);
 
   void _onPeriodSwipe(DragEndDetails details) {
-    final velocity = details.primaryVelocity ?? 0;
-    if (velocity > 0) {
+    final dx =
+        details.primaryVelocity ?? details.velocity.pixelsPerSecond.dx;
+    if (dx > 120) {
       _shiftPeriod(-1);
-    } else if (velocity < 0) {
+    } else if (dx < -120) {
       _shiftPeriod(1);
     }
   }

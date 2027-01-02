@@ -87,32 +87,20 @@ typedef CalendarRangeItem = ({
   Account? toAccount
 });
 
-final _rangeTransactionCountProvider = StreamProvider.autoDispose
-    .family<int, CalendarRangeQuery>((ref, params) {
-  final repo = ref.watch(repositoryProvider);
-  final range = params.start != null && params.end != null
-      ? (start: params.start!, endExclusive: params.end!)
-      : null;
-  return repo.watchTransactionCount(ledgerId: params.ledgerId, range: range);
-});
-
 /// 按半开区间 [start, end) 查询时段流水；start/end 为 null 时返回当前账本全部流水。
 final transactionsInRangeProvider = FutureProvider.autoDispose
     .family<List<CalendarRangeItem>, CalendarRangeQuery>((ref, params) async {
   ref.watch(calendarRefreshProvider);
   ref.watch(statsRefreshProvider);
-  ref.watch(_rangeTransactionCountProvider(params));
 
   final repo = ref.watch(repositoryProvider);
   final link = ref.keepAlive();
   ref.onDispose(link.close);
-  final start = params.start, end = params.end;
-  if (start != null && end != null) {
-    return repo.getTransactionsWithCategoryInRange(
-      ledgerId: params.ledgerId,
-      start: start,
-      end: end,
-    );
-  }
-  return repo.watchTransactionsWithCategoryAll(ledgerId: params.ledgerId).first;
+  final start = params.start ?? DateTime(1900);
+  final end = params.end ?? DateTime(2200);
+  return repo.getTransactionsWithCategoryInRange(
+    ledgerId: params.ledgerId,
+    start: start,
+    end: end,
+  );
 });
